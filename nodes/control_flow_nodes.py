@@ -1,4 +1,5 @@
 from .common import Instruction, Types, ProgramMemory
+from .values_nodes import IntValue, FloatValue, Variable
 
 
 class While(Instruction):
@@ -114,3 +115,96 @@ class If(Instruction):
         self.write_llvm_goto_label(output_lines, end_label)
         self.write_llvm_label(output_lines, end_label)
         return 0
+
+
+class Function(Instruction):
+    def __init__(self, line_no, name, return_type, return_node) -> None:
+        super().__init__(line_no)
+        self.name = name
+        self.return_type = return_type
+        self.type = "function node"
+        self.return_node = return_node
+
+    def check_semantics(self, variables_dict):  # TODO
+        if self.return_type not in [Types.Int, Types.Float]:
+            return (1, "")
+        right_semantic_check, _= self.right.check_semantics(variables_dict)
+        if right_semantic_check != 0:
+            return (1, "")
+        return (0, "")
+
+    def write_code(self, output_lines: list):
+        ProgramMemory.global_var = False
+        ProgramMemory.main_mem_count = ProgramMemory.mem_counter
+        ProgramMemory.mem_counter = 1
+        ProgramMemory.local_var_dict.clear()
+
+        ret_type = "i32"    # default case, returns int
+        if self.return_type == "float":
+            ret_type = "double"
+
+        params = self.get_params()
+
+        ProgramMemory.buffer.append(f"define {ret_type} @{self.name}({params}) nounwind {{")
+
+        next = self.left
+        while next:
+            ProgramMemory.local_var_dict[next.name] = (
+                next.variable_type,
+                0,
+                ProgramMemory.mem_counter,
+            )
+            next.write_param_code(ProgramMemory.buffer, next.name)
+            next = next.left
+
+        if self.right:
+            self.right.write_code(ProgramMemory.buffer)
+        self.write_return_code(ProgramMemory.buffer, ret_type)
+
+        ProgramMemory.buffer.append(f"}}\n")
+        ProgramMemory.function_lines.extend(ProgramMemory.buffer)
+
+        ProgramMemory.global_var = True
+        ProgramMemory.mem_counter = ProgramMemory.main_mem_count
+        ProgramMemory.main_mem_count = 1
+        ProgramMemory.buffer = []
+        ProgramMemory.local_var_dict.clear()
+        return 0
+    
+    def get_params(self):
+        params = []
+        next = self.left
+        while next:
+            if next.variable_type is Types.Int:
+                params.append(f"i32 %{next.name}")
+            elif next.variable_type is Types.Float:
+                params.append(f"double %{next.name}")
+            next = next.left
+        return ", ".join(params)
+    
+    def write_return_code(self, output_lines, return_type):
+        if isinstance(self.return_node, IntValue):
+            output_lines.append(f"ret {return_type} {self.return_node.value}")
+        elif isinstance(self.return_node, FloatValue):
+            output_lines.append(f"ret {return_type} {self.return_node.value}")
+        elif isinstance(self.return_node, Variable):
+            if self.return_node.name in ProgramMemory.local_var_dict:
+                var_type, _, var_mem_id = ProgramMemory.local_var_dict[self.return_node.name]
+                if var_type is Types.Int:                   
+                    output_lines.append(f"%{ProgramMemory.mem_counter} = load i32, i32* %{var_mem_id}, align 4")
+                elif var_type is Types.Float:
+                    output_lines.append(f"%{ProgramMemory.mem_counter} = load double, double* %{var_mem_id}, align 8")
+                output_lines.append(f"ret {return_type} %{ProgramMemory.increment_and_read_mem()}")
+            elif self.return_node.name in ProgramMemory.variables_dict:
+                var_type, _, var_mem_id = ProgramMemory.variables_dict[self.return_node.name]
+                if var_type is Types.Int:                   
+                    output_lines.append(f"%{ProgramMemory.mem_counter} = load i32, i32* @g{var_mem_id}, align 4")
+                elif var_type is Types.Float:
+                    output_lines.append(f"%{ProgramMemory.mem_counter} = load double, double* @g{var_mem_id}, align 8")
+                output_lines.append(f"ret {return_type} %{ProgramMemory.increment_and_read_mem()}")
+            else:
+                print(f"ERROR: Function {self.name} has invalid return - variable not found: local > global")
+        else:
+            print(f"ERROR: Function {self.name} has invalid return.")
+
+    

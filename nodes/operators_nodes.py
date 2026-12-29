@@ -105,10 +105,10 @@ class BinOp(Instruction):
             output_lines.append(
                 f"store i8* %{ProgramMemory.mem_counter - 1}, i8** %{mem_ptrstr}"
             )
+            ProgramMemory.mem_counter += 1
             output_lines.append(
                 f"%{ProgramMemory.increment_and_read_mem()} = load i8*, i8** %{mem_ptrstr}"
             )
-            ProgramMemory.mem_counter += 1
             output_lines.append(  # Not sure if % should be before left_mem_id
                 f"%{ProgramMemory.mem_counter} = call i8* @strcpy(i8* %{ProgramMemory.mem_counter - 1}, i8* %{left_mem_id})"
             )
@@ -171,7 +171,7 @@ class BinOp(Instruction):
             )
         else:
             output_lines.append(
-                f"%{ProgramMemory.increment_and_read_mem()} = {prefix}{operation} {result_type} %{left_mem_id}, %{right_mem_id}"
+                f"%{ProgramMemory.mem_counter} = {prefix}{operation} {result_type} %{left_mem_id}, %{right_mem_id}"
             )
         return return_type, ProgramMemory.increment_and_read_mem(), ""
 

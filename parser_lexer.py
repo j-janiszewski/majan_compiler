@@ -16,7 +16,8 @@ from nodes import (
     UnOp,
     Length,
     If,
-    While
+    While,
+    Function,
 )
 
 tokens = (
@@ -51,6 +52,8 @@ tokens = (
     "XOR",
     "LENGTH",
     "COMPARISON",
+    "FUNCTION",
+    "RETURN",
 )
 
 
@@ -85,6 +88,8 @@ reserved = {
     "or": "OR",
     "xor": "XOR",
     "length": "LENGTH",
+    "function": "FUNCTION",
+    "return": "RETURN",
 }
 
 precedence = (
@@ -191,6 +196,72 @@ def p_instruction_assignment_string(p):
         p.lineno(1), Variable(p.lineno(2), p[1]), StringValue(p.lineno(3), p[3])
     )
 
+def p_instruction_function(p):
+    """instruction : FUNCTION INT ID LPAREN RPAREN LCURLY lines return RCURLY
+    | FUNCTION FLOAT ID LPAREN RPAREN LCURLY lines return RCURLY"""
+    node = Function(p.lineno(1), p[3], p[2], p[8])
+    node.right = p[7]   # TODO right note for function code, left node for parameters
+    p[0] = node
+
+
+def p_instruction_function_no_lines(p):
+    """instruction : FUNCTION INT ID LPAREN RPAREN LCURLY return RCURLY
+    | FUNCTION FLOAT ID LPAREN RPAREN LCURLY return RCURLY"""
+    node = Function(p.lineno(1), p[3], p[2], p[7])
+    p[0] = node
+
+
+def p_instruction_function_params(p):
+    """instruction : FUNCTION INT ID LPAREN params RPAREN LCURLY lines return RCURLY
+    | FUNCTION FLOAT ID LPAREN params RPAREN LCURLY lines return RCURLY"""
+    node = Function(p.lineno(1), p[3], p[2], p[9])
+    node.left = p[5]
+    node.right = p[8]   # TODO right note for function code, left node for parameters
+    p[0] = node
+
+
+def p_instruction_function_params_no_lines(p):
+    """instruction : FUNCTION INT ID LPAREN params RPAREN LCURLY return RCURLY
+    | FUNCTION FLOAT ID LPAREN params RPAREN LCURLY return RCURLY"""
+    node = Function(p.lineno(1), p[3], p[2], p[8])
+    node.left = p[5]
+    p[0] = node
+
+
+def p_function_params_int(p):
+    """params : INT ID COMMA params"""
+    p[0] = Variable(p.lineno(2), p[2], Types.Int, p[4])
+
+
+def p_function_params_float(p):
+    """params : FLOAT ID COMMA params"""
+    p[0] = Variable(p.lineno(2), p[2], Types.Float, p[4])
+
+
+def p_function_params_one_int(p):
+    """params : INT ID"""
+    p[0] = Variable(p.lineno(2), p[2], Types.Int)
+
+
+def p_function_params_one_float(p):
+    """params : FLOAT ID"""
+    p[0] = Variable(p.lineno(2), p[2], Types.Float)
+
+
+def p_function_return_var(p):
+    """return : RETURN ID SEMICOLON"""
+    p[0] = Variable(p.lineno(2), p[2])
+
+
+def p_function_return_int(p):
+    """return : RETURN INT_VALUE SEMICOLON"""
+    p[0] = IntValue(p.lineno(2), p[2])
+
+
+def p_function_return_float(p):
+    """return : RETURN FLOAT_VALUE SEMICOLON"""
+    p[0] = FloatValue(p.lineno(2), p[2])
+
 
 def p_expression_binop(p):
     """expression : expression PLUS expression
@@ -233,6 +304,33 @@ def p_expression_float_value(p):
 def p_expression_bool_value(p):
     "expression : BOOL_VALUE"
     p[0] = BoolValue(p.lineno(1), p[1])
+
+
+def p_expression_function_call(p):
+    "expression : ID LPAREN RPAREN"
+    node = Variable(p.lineno(1), p[1])  # treating function call as variable (without assign to)
+    node.type = "function call"
+    p[0] = node
+
+
+def p_expression_function_call_params(p):
+    "expression : ID LPAREN call_params RPAREN"
+    node = Variable(p.lineno(1), p[1])  # treating function call as variable (without assign to)
+    node.type = "function call"
+    node.left = p[3]
+    p[0] = node
+
+
+def p_function_call_params(p):
+    """call_params : ID COMMA call_params"""
+    node = Variable(p.lineno(1), p[1])
+    node.left = p[3]
+    p[0] = node
+
+
+def p_function_call_one_param(p):
+    """call_params : ID"""
+    p[0] = Variable(p.lineno(1), p[1])
 
 
 def p_expression_int_vars_init(p):

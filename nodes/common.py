@@ -6,9 +6,17 @@ class ProgramMemory(object):
     mem_counter = 1
     labels_count = 1
     variables_dict = dict()
+    local_var_dict = dict()
+    function_dict = dict()
     header_lines = []
     str_alias = 1
     buffer_size = 16
+
+    global_var = True
+    global_counter = 1
+    main_mem_count = 1
+    buffer = []
+    function_lines = []
 
     @classmethod
     def increment_and_read_mem(cls):
@@ -26,6 +34,12 @@ class Types(Enum):
     Float = "float"
     Bool = "bool"
     String = "string"
+
+
+class WriteMode(Enum):
+    Global = "global"
+    Local = "local"
+    FunCall = "funcall"
 
 
 class Node:
@@ -90,7 +104,38 @@ class Instructions(Node):
 
     def write_code(self, output_lines: list):
         for node in self.instructions:
-            node.write_code(output_lines)
+            if node.type == "init node":
+                var_type = node.variable_type
+                next = node.left
+                while next:
+                    if(ProgramMemory.global_var):
+                        ProgramMemory.variables_dict[next.name] = (
+                            var_type,
+                            0,
+                            ProgramMemory.global_counter,
+                        )
+                    else:
+                        ProgramMemory.local_var_dict[next.name] = (
+                            var_type,
+                            0,
+                            ProgramMemory.mem_counter,
+                        )
+                    next.write_init_code(output_lines)
+                    next = next.left
+            elif node.type == "function node":
+                return_type = Types.Int
+                if node.return_type == "float":
+                    return_type = Types.Float
+                ProgramMemory.function_dict[node.name] = (
+                            return_type,
+                            0,
+                            -1,
+                        )
+                node.write_code(output_lines)
+            elif node.type == "function call":
+                node.write_code(output_lines)
+            elif isinstance(node, Instruction):
+                node.write_code(output_lines)
         return 0
 
 
@@ -104,16 +149,9 @@ class AST:
             return 0
         for node in self.root.instructions:
             if node.type == "init node":
-                variable_type = node.variable_type
-                left_node = node.left
-                while left_node:
-                    if left_node.name in variables_dict:
-                        print(
-                            f"ERROR: Variable already defined, (line: {left_node.line_no})"
-                        )
-                        return 1
-                    variables_dict[left_node.name] = variable_type
-                    left_node = left_node.left
+                semantic_check, _ = node.check_semantics(variables_dict)
+                if semantic_check != 0:
+                    return 1
             elif isinstance(node, Instruction):
                 semantic_check, _ = node.check_semantics(variables_dict)
                 if semantic_check != 0:
@@ -122,7 +160,6 @@ class AST:
 
     def create_llvm_output(self, filename):
         output_lines = []
-        # TODO Check if everything below is needed
         ProgramMemory.header_lines.append(f'@int = constant [ 3 x i8] c"%d\\00"')
         ProgramMemory.header_lines.append(f'@double = constant [ 4 x i8] c"%lf\\00"')
         ProgramMemory.header_lines.append(f'@True = constant [5 x i8 ] c"True\\00"')
@@ -139,6 +176,7 @@ class AST:
         ProgramMemory.header_lines.append(f"declare i8* @strcpy(i8*, i8*)")
         ProgramMemory.header_lines.append(f"declare i8* @strcat(i8*, i8*)")
         ProgramMemory.header_lines.append(f"")
+        ProgramMemory.global_var = True
         output_lines.append(
             f"define dso_local i32 @main() #0 {{"
         )  # TODO do we really need dso_local param?
@@ -147,20 +185,7 @@ class AST:
             output_lines.append(f"}}")
             join_and_write_to_file_ll(filename, output_lines)
             return
-        for node in self.root.instructions:
-            if node.type == "init node":
-                var_type = node.variable_type
-                next = node.left
-                while next:
-                    ProgramMemory.variables_dict[next.name] = (
-                        var_type,
-                        0,
-                        ProgramMemory.mem_counter,
-                    )
-                    next.write_init_code(output_lines)
-                    next = next.left
-            elif isinstance(node, Instruction):
-                node.write_code(output_lines)
+        self.root.write_code(output_lines)
 
         output_lines.append(f"ret i32 0")
         output_lines.append(f"}}")
@@ -171,7 +196,8 @@ class AST:
 def join_and_write_to_file_ll(filename, main_lines):
     ProgramMemory.header_lines.append(f"")
     header = "\n".join(ProgramMemory.header_lines)
+    functions = "\n".join(ProgramMemory.function_lines)
     main = "\n".join(main_lines)
-    data = header + "\n" + main
+    data = header + "\n" + functions + "\n" + main
     with open(filename + ".ll", "w") as file:
         file.write(data)
