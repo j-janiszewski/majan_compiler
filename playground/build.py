@@ -5,6 +5,7 @@ python -m http.server --directory dist
 """
 import json
 import shutil
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -12,10 +13,11 @@ from pathlib import Path
 PLAYGROUND = Path(__file__).resolve().parent
 ROOT = PLAYGROUND.parent
 DIST = ROOT / "dist"
-WABT = ROOT / "node_modules" / "wabt"
+NODE_MODULES = ROOT / "node_modules"
+WABT = NODE_MODULES / "wabt"
 
 PAGE_FILES = (
-    "index.html", "style.css", "main.js", "highlight.js",
+    "index.html", "style.css", "manual.css", "main.js", "highlight.js",
     "compile-worker.js", "run-worker.js",
 )
 COMPILER_FILES = ("compiler.py", "parser_lexer.py", "wasm_backend.py", "nodes/*.py", "ply/*.py")
@@ -36,8 +38,9 @@ def read_examples():
 
 
 def main():
-    if not WABT.exists():
-        sys.exit("wabt is missing. Run `npm install` first.")
+    for package in ("wabt", "marked"):
+        if not (NODE_MODULES / package).exists():
+            sys.exit(f"{package} is missing. Run `npm install` first.")
     if DIST.exists():
         shutil.rmtree(DIST)
     DIST.mkdir()
@@ -55,6 +58,12 @@ def main():
         for pattern in COMPILER_FILES:
             for path in sorted(ROOT.glob(pattern)):
                 archive.write(path, path.relative_to(ROOT))
+
+    subprocess.run(
+        ["node", PLAYGROUND / "render-manual.js",
+         ROOT / "manual.md", PLAYGROUND / "manual.html", DIST / "manual.html"],
+        check=True,
+    )
 
     (DIST / "examples.json").write_text(json.dumps(read_examples()), encoding="utf-8")
     print(f"Built {DIST}")

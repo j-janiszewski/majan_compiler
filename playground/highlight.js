@@ -1,4 +1,4 @@
-// Splits MAJAN source into coloured spans. Must agree with parser_lexer.py.
+// Splits MAJAN source into coloured parts. Must agree with parser_lexer.py.
 
 const TOKENS =
   /(?<comment>#.*)|(?<string>"[^"]*"?)|(?<number>\b[0-9]+(?:\.[0-9]+)?)|(?<word>[a-zA-Z_][a-zA-Z_0-9]*)/g;
@@ -10,29 +10,23 @@ const KEYWORDS = new Set([
 ]);
 
 function tokenClass({ comment, string, number, word }) {
-  if (comment) return "comment";
-  if (string) return "string";
-  if (number) return "number";
-  if (TYPES.has(word)) return "type";
-  if (KEYWORDS.has(word)) return "keyword";
+  if (comment) return "token-comment";
+  if (string) return "token-string";
+  if (number) return "token-number";
+  if (TYPES.has(word)) return "token-type";
+  if (KEYWORDS.has(word)) return "token-keyword";
   return null;
 }
 
-/** Return a DocumentFragment showing the same text with colours. */
-export function highlight(source) {
-  const fragment = document.createDocumentFragment();
+/** Yield {text, className} parts that join back into the source; className can be null. */
+export function* tokenize(source) {
   let position = 0;
   for (const match of source.matchAll(TOKENS)) {
     const className = tokenClass(match.groups);
     if (!className) continue;
-    fragment.append(source.slice(position, match.index));
-    const span = document.createElement("span");
-    span.className = `token-${className}`;
-    span.textContent = match[0];
-    fragment.append(span);
+    yield { text: source.slice(position, match.index), className: null };
+    yield { text: match[0], className };
     position = match.index + match[0].length;
   }
-  // The final new line keeps the last, empty line visible.
-  fragment.append(`${source.slice(position)}\n`);
-  return fragment;
+  yield { text: source.slice(position), className: null };
 }

@@ -1,9 +1,10 @@
 {
   "name": "majan-compiler",
   "private": true,
-  "description": "Development tools for the MAJAN WebAssembly backend",
+  "description": "Development tools for the MAJAN WebAssembly backend and playground",
   "type": "module",
   "devDependencies": {
+    "marked": "^18.4.5",
     "wabt": "^1.0.39"
   }
 }

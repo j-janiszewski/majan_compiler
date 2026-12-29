@@ -1,0 +1,48 @@
+/* The manual page; colours and shared parts come from style.css. */
+html { scroll-padding-top: 1rem; }
+body.manual { display: block; height: auto; min-height: 0; max-width: 70rem; margin: 0 auto; }
+
+.name { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: 0.08em; }
+.name a { color: var(--ink); text-decoration: none; }
+
+.columns { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 3rem; margin: 2rem 0; }
+
+.contents { position: sticky; top: 1rem; align-self: start; max-height: calc(100vh - 2rem); margin: 0; overflow: auto; }
+.contents ul { margin: 0; padding: 0; list-style: none; }
+.contents a { display: block; padding: 0.125rem 0; color: var(--ink); text-decoration: none; }
+.contents a:hover { color: var(--accent); text-decoration: underline; }
+.contents .level-3 a { padding-left: 1rem; color: var(--muted); }
+
+article { max-width: 44rem; }
+article h1 { margin-bottom: 1rem; font-size: 2rem; line-height: 1.2; letter-spacing: 0; }
+article h2 { margin: 3rem 0 0.75rem; font-size: 1.5rem; line-height: 1.25; }
+article h3 { margin: 2rem 0 0.5rem; font-size: 1.125rem; }
+article p, article ul, article ol { margin: 0 0 1rem; }
+article li { margin-bottom: 0.25rem; }
+article code { font-family: var(--mono); font-size: 0.875em; }
+
+article pre {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.example { margin-bottom: 1rem; }
+.example pre { margin-bottom: 0.25rem; }
+article .code-label { margin: 0 0 0.25rem; color: var(--muted); font-size: 0.875rem; }
+
+article table { display: block; margin-bottom: 1rem; overflow-x: auto; border-collapse: collapse; }
+th, td { padding: 0.375rem 1rem 0.375rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+
+@media (max-width: 50rem) {
+  .columns { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .contents { position: static; max-height: none; }
+  .contents ul { columns: 2; }
+}
+
+@media print {
+  header, .contents, .example a { display: none; }
+  .columns { display: block; }
+}

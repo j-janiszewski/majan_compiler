@@ -1,7 +1,7 @@
 
 # MAJAN language compiler
 
-Project for the course "Formal languages and compilers" at Warsaw University of Technology 2023. The project was to create a new programming language describing the allowed instructions and syntax rules and then implement a compiler that compiles source code in that language into LLVM code. Description of the **MAJAN** language can be found in *instruction.pdf*. 
+Project for the course "Formal languages and compilers" at Warsaw University of Technology 2023. The project was to create a new programming language describing the allowed instructions and syntax rules and then implement a compiler that compiles source code in that language into LLVM code. Description of the **MAJAN** language can be found in [manual.md](manual.md). 
 
 ## How to use it
 

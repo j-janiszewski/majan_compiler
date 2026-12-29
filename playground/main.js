@@ -1,4 +1,4 @@
-import { highlight } from "./highlight.js";
+import { tokenize } from "./highlight.js";
 
 const RUN_TIMEOUT = 5000; // ms
 
@@ -18,8 +18,19 @@ const tabs = [...document.querySelectorAll('[role="tab"]')];
 
 let errorLines = new Set();
 
+function highlight(text) {
+  return [...tokenize(text)].map(({ text, className }) => {
+    if (!className) return text;
+    const span = document.createElement("span");
+    span.className = className;
+    span.textContent = text;
+    return span;
+  });
+}
+
 function renderEditor() {
-  $("highlight").replaceChildren(highlight(source.value));
+  // The final new line keeps the last, empty line visible.
+  $("highlight").replaceChildren(...highlight(source.value), "\n");
   gutter.replaceChildren(
     ...source.value.split("\n").map((_, index) => {
       const line = document.createElement("div");
@@ -204,12 +215,49 @@ document.addEventListener("keydown", (event) => {
   if (!runButton.disabled && !runWorker) startCompiling();
 });
 
+// Links that contain a program: #code=...&input=...
+
+function programFromLink() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (!params.has("code")) return null;
+  return {
+    title: "Program from the link",
+    source: params.get("code"),
+    input: params.get("input") ?? "",
+  };
+}
+
+$("share").addEventListener("click", async () => {
+  const url = new URL(location.href);
+  url.hash = new URLSearchParams({ code: source.value, input: input.value });
+  try {
+    await navigator.clipboard.writeText(url);
+    setStatus("Link copied. It contains the program and its input.");
+  } catch {
+    history.replaceState(null, "", url);
+    setStatus("Copying was blocked, so the link is now in the address bar.");
+  }
+});
+
+// The page is already open and only the part of the address after # changed.
+addEventListener("hashchange", () => {
+  if (programFromLink()) location.reload();
+});
+
 // Examples. Edits are kept when switching between them, until the page is reloaded.
 
 async function loadExamples() {
+  const linked = programFromLink();
+  if (linked) {
+    // Show it even if the examples fail to load.
+    source.value = linked.source;
+    input.value = linked.input;
+    renderEditor();
+  }
   const response = await fetch("./examples.json");
   if (!response.ok) throw new Error(`examples.json: HTTP ${response.status}`);
   const examples = await response.json();
+  if (linked) examples.unshift(linked);
   exampleSelect.replaceChildren(...examples.map(({ title }, index) => new Option(title, index)));
 
   let current = null;

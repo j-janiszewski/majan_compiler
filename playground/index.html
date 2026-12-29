@@ -15,7 +15,7 @@
     <h1>MAJAN</h1>
     <p>A small programming language with its own compiler, running in your browser.</p>
     <nav>
-      <a href="https://github.com/j-janiszewski/majan_compiler/blob/master/instruction.pdf">Language manual</a>
+      <a href="manual.html">Language manual</a>
       <a href="https://github.com/j-janiszewski/majan_compiler">Source code</a>
     </nav>
   </header>
@@ -24,7 +24,8 @@
     <section class="program" aria-label="Program">
       <div class="toolbar">
         <label for="example">Example</label>
-        <select id="example"></select>
+        <select id="example" aria-label="Example"></select>
+        <button id="share" type="button">Copy link</button>
         <button id="run" type="button" title="Ctrl+Enter or ⌘+Enter" disabled>Run</button>
       </div>
       <div class="editor">
