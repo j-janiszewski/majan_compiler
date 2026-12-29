@@ -11,6 +11,9 @@ class Write(Instruction):
 
     def write_code(self, output_lines: list):
         value_type, value = self.left.write_code(output_lines)
+        if value_type is Types.Float:
+            output_lines.append(f"call void @rt.write_float(double {value})")
+            return
         if value_type is Types.Bool:
             register = ProgramMemory.new_register()
             output_lines.append(

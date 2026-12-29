@@ -190,6 +190,7 @@ LLVM_RUNTIME = r"""@.empty = private constant [1 x i8] c"\00"
 @.false = private constant [6 x i8] c"False\00"
 @.write_int = private constant [4 x i8] c"%d\0A\00"
 @.write_float = private constant [4 x i8] c"%f\0A\00"
+@.nan = private constant [4 x i8] c"nan\00"
 @.write_string = private constant [4 x i8] c"%s\0A\00"
 @.read_int = private constant [3 x i8] c"%d\00"
 @.read_float = private constant [4 x i8] c"%lf\00"
@@ -222,6 +223,18 @@ negate:
 divide:
   %quotient = sdiv i32 %a, %b
   ret i32 %quotient
+}
+
+define private void @rt.write_float(double %value) {
+  ; On some systems printf shows the sign of nan, so print it ourselves.
+  %is_nan = fcmp uno double %value, %value
+  br i1 %is_nan, label %nan, label %number
+nan:
+  %nan_printed = call i32 (i8*, ...) @printf(i8* getelementptr inbounds ([4 x i8], [4 x i8]* @.write_string, i32 0, i32 0), i8* getelementptr inbounds ([4 x i8], [4 x i8]* @.nan, i32 0, i32 0))
+  ret void
+number:
+  %number_printed = call i32 (i8*, ...) @printf(i8* getelementptr inbounds ([4 x i8], [4 x i8]* @.write_float, i32 0, i32 0), double %value)
+  ret void
 }
 
 ; Strings are never freed.

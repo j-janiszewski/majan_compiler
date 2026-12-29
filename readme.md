@@ -1,39 +1,79 @@
-
 # MAJAN language compiler
 
-Project for the course "Formal languages and compilers" at Warsaw University of Technology 2023. The project was to create a new programming language describing the allowed instructions and syntax rules and then implement a compiler that compiles source code in that language into LLVM code. Description of the **MAJAN** language can be found in [manual.md](manual.md). 
+MAJAN is a small programming language with its own compiler, written in Python with [PLY](https://github.com/dabeaz/ply). It compiles to LLVM IR for native programs and to WebAssembly for the browser.
+
+- **[Playground](https://j-janiszewski.github.io/majan_compiler/)**: write and run programs in your browser
+- **[Language manual](manual.md)**
+
+```
+function int factorial(int n)
+{
+    int result;
+    result = 1;
+    if (n > 1) {
+        result = n * factorial(n - 1);
+    }
+    return result;
+}
+
+write(factorial(5));
+```
+
+The project started in the course "Formal languages and compilers" at Warsaw University of Technology in 2023.
 
 ## How to use it
 
+### Native programs
 
-In order to compile your source file to LLVM code following command should be executed:
+This needs Python and clang:
 ```
 python compile.py <path_to_your_source_file>
-```
-In the same directory where compile.py is located file named output.ll should appear. If the program contains errors, they are printed with their line numbers and the file is not written.
-
-To build and run the compiled program:
-```
 clang -Wno-override-module output.ll -o program && ./program
 ```
+The first command writes LLVM IR to output.ll in the current directory. If the program contains errors, they are printed with their line numbers and the file is not written.
 
 ### WebAssembly
 
-The compiler can also write WebAssembly text to output.wat. Running it needs [Node.js](https://nodejs.org) and one package, installed with `npm install`:
+This also needs [Node.js](https://nodejs.org) and the packages installed by `npm install`:
 ```
 python compile.py <path_to_your_source_file> --target wat
 node wasm/run.js output.wat
 ```
 The program gets its input only after all of it has been typed, so finish the input with Ctrl+D or use a file: `node wasm/run.js output.wat < input.txt`.
 
-Both versions of a program print the same output. The code generators are in *nodes/* (LLVM) and *wasm_backend.py* (WebAssembly); *wasm/runtime.js* implements `read` and `write` for the latter.
+### Playground
+
+After `npm install`, build the page and serve it locally:
+```
+python playground/build.py
+python -m http.server --directory dist
+```
+Then open http://localhost:8000. The compiler itself runs in the browser with [Pyodide](https://pyodide.org), so no server code is needed. Pyodide is downloaded from a CDN on the first run.
+
+## How it works
+
+```
+source → parser → semantic checks → AST ─┬→ LLVM IR → clang → native program
+                                         └→ WAT → wabt → WebAssembly
+```
+
+| Path | Contents |
+|---|---|
+| `parser_lexer.py` | Tokens and grammar |
+| `nodes/` | AST, semantic checks and LLVM IR generation |
+| `wasm_backend.py` | WebAssembly generation |
+| `wasm/` | `read` and `write` for WebAssembly, and a runner for Node.js |
+| `compiler.py`, `compile.py` | `compile_source()` and the command line |
+| `playground/` | The web page and its build script |
 
 ## Tests
 
-The tests run every program through both backends. They need Python (checked with 3.11), clang, Node.js (checked with 26) and `npm install`:
+The tests run valid programs, including every example in the manual, through both backends and expect the same output. They need clang, Node.js and `npm install`:
 ```
 python -m unittest discover -t . -s tests
 ```
+
+Every push to `master` runs the tests on GitHub and, if they pass, publishes the playground.
 
 ## Authors
 
