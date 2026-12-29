@@ -40,6 +40,17 @@ class Expressions(MajanTestCase):
     def test_large_float_literal(self):
         self.check_expressions([("100000000000000000000.0", "100000000000000000000.000000")])
 
+    def test_float_output_matches_c(self):
+        self.check_expressions([
+            ("0.0078125", "0.007812"), ("0.0234375", "0.023438"),  # exact ties
+            ("-0.0078125", "-0.007812"), ("0.1", "0.100000"),
+            ("0.9999999", "1.000000"), ("0.0000001", "0.000000"), ("-0.0", "-0.000000"),
+            ("1000000000000000000000.0", "1000000000000000000000.000000"),
+            ("123456789.123456789", "123456789.123457"),
+            ("1.0 / 0", "inf"), ("-1.0 / 0", "-inf"), ("0.0 / 0", "nan"),
+            ("0.0 / 0 == 0.0 / 0", "False"), ("0.0 / 0 < 1.0", "False"),
+        ])
+
     def test_two_variables(self):
         self.check_expressions([
             ("a + b", "7"), ("a - b", "-1"), ("a * b", "12"), ("b / a", "1"),
@@ -157,6 +168,36 @@ class InputOutput(MajanTestCase):
             "-4\n2.500000\n", stdin="-5\n2.5\n",
         )
 
+    def test_read_splits_input_like_scanf(self):
+        self.assert_output(
+            """int a; float f; string s;
+            read(a); read(s); write(a); write(s);
+            read(f); read(s); write(f); write(s);
+            read(a); read(f); write(a); write(f);""",
+            "12\nabc\n-0.250000\nx\n7\n0.500000\n",
+            stdin=" \t12abc\n-2.5e-1x +7.5\n",
+        )
+
+    def test_failed_read_keeps_the_old_number(self):
+        self.assert_output(
+            """int a; float f; string s; a = 1; f = 1.5;
+            read(a); read(f); write(a); write(f); read(s); write(s);
+            read(a); read(f); read(s); write(a); write(f); write(s);""",
+            "1\n1.500000\nword\n1\n1.500000\n\n", stdin="word",
+        )
+
+    def test_read_out_of_range_integers(self):
+        self.assert_output(
+            "int a; read(a); write(a); read(a); write(a);",
+            "-1294967296\n-1\n", stdin="3000000000 99999999999999999999\n",
+        )
+
+    def test_read_splits_long_and_non_ascii_words(self):
+        self.assert_output(
+            "string s, t; read(s); read(t); write(length(s)); write(s + t); write(length(t));",
+            f"255\n{'ż' * 130}\n5\n", stdin="ż" * 130,
+        )
+
     def test_read_strings(self):
         self.assert_output(
             "string s, t; read(s); read(t); write(s + t); write(length(s));",
@@ -207,6 +248,14 @@ class Strings(MajanTestCase):
             while (i < 12) { s = s + s; i = i + 1; }
             write(length(s));""",
             "4096\n",
+        )
+
+    def test_long_strings_built_slowly(self):
+        self.assert_output(
+            """string s; int i; i = 0;
+            while (i < 3000) { s = s + "ab"; i = i + 1; }
+            write(length(s));""",
+            "6000\n",
         )
 
     def test_string_built_in_function_outlives_it(self):
@@ -329,12 +378,10 @@ class RuntimeErrors(MajanTestCase):
     def test_integer_division_by_zero(self):
         for division in ("a / b", "1 / 0"):
             with self.subTest(division):
-                result = self.run_majan(
-                    f"int a, b; a = 1; b = 0; write(7); write({division}); write(8);"
+                self.assert_output(
+                    f"int a, b; a = 1; b = 0; write(7); write({division}); write(8);",
+                    "7\n", returncode=1, error="Runtime error: division by zero\n",
                 )
-                self.assertEqual(result.returncode, 1)
-                self.assertEqual(result.stdout, "7\n")
-                self.assertIn("division by zero", result.stderr.lower())
 
 
 class ManualExamples(MajanTestCase):

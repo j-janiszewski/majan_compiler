@@ -17,9 +17,20 @@ To build and run the compiled program:
 clang -Wno-override-module output.ll -o program && ./program
 ```
 
+### WebAssembly
+
+The compiler can also write WebAssembly text to output.wat. Running it needs [Node.js](https://nodejs.org) and one package, installed with `npm install`:
+```
+python compile.py <path_to_your_source_file> --target wat
+node wasm/run.js output.wat
+```
+The program gets its input only after all of it has been typed, so finish the input with Ctrl+D or use a file: `node wasm/run.js output.wat < input.txt`.
+
+Both versions of a program print the same output. The code generators are in *nodes/* (LLVM) and *wasm_backend.py* (WebAssembly); *wasm/runtime.js* implements `read` and `write` for the latter.
+
 ## Tests
 
-The tests need Python (checked with 3.11) and clang:
+The tests run every program through both backends. They need Python (checked with 3.11), clang, Node.js (checked with 26) and `npm install`:
 ```
 python -m unittest discover -t . -s tests
 ```

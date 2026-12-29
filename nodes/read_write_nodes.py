@@ -7,7 +7,7 @@ class Write(Instruction):
         self.type = "write"
 
     def check_semantics(self, scope):
-        self.left.check_semantics(scope)
+        self.left.check_type(scope)
 
     def write_code(self, output_lines: list):
         value_type, value = self.left.write_code(output_lines)
@@ -32,7 +32,7 @@ class Read(Instruction):
         self.type = "read"
 
     def check_semantics(self, scope):
-        if self.left.check_semantics(scope) is Types.Bool:
+        if self.left.check_type(scope) is Types.Bool:
             raise CompileError(self.line_no, "Reading to bool variable is not allowed")
 
     def write_code(self, output_lines: list):

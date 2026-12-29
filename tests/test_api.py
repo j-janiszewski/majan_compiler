@@ -12,6 +12,7 @@ class CompileSource(unittest.TestCase):
         result = self.compile_source("int a; a = 1; write(a);")
         self.assertEqual(result.errors, [])
         self.assertIn("define", result.llvm_ir)
+        self.assertIn("(module", result.wat)
         self.assertTrue(result.ast)
 
     def test_errors_have_line_numbers(self):
@@ -21,18 +22,19 @@ class CompileSource(unittest.TestCase):
                 self.assertEqual(result.errors[0].line, line)
                 self.assertTrue(result.errors[0].message)
                 self.assertFalse(result.llvm_ir)
+                self.assertFalse(result.wat)
 
     def test_compilations_are_independent(self):
         first = """int a; string s;
         function int f(int x) { if (x > 0) { write(x); } return x; }
         a = 1; s = "x"; f(a);"""
         second = "float a; a = 2.5; write(a);"
-        expected = self.compile_source(second).llvm_ir
-        original = self.compile_source(first).llvm_ir
+        expected = self.compile_source(second)
+        original = self.compile_source(first)
         self.compile_source("int a;\na = ;")
         self.compile_source("b = 1;")
-        self.assertEqual(self.compile_source(second).llvm_ir, expected)
-        self.assertEqual(self.compile_source(first).llvm_ir, original)
+        self.assertEqual(self.compile_source(second), expected)
+        self.assertEqual(self.compile_source(first), original)
         self.assertTrue(self.compile_source("f(1);").errors)
 
 

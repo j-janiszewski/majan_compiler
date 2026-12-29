@@ -111,6 +111,7 @@ class Node:
     """Every node has two methods:
 
     check_semantics(scope) returns the type (None for statements) or raises CompileError.
+    Call it through check_type(scope), which also stores the type in value_type.
     write_code(output_lines) appends LLVM IR; expressions return (type, operand),
     where the operand is a register or a constant.
     """
@@ -119,6 +120,11 @@ class Node:
         self.left = left
         self.right = right
         self.line_no = line_no
+        self.value_type = None
+
+    def check_type(self, scope):
+        self.value_type = self.check_semantics(scope)
+        return self.value_type
 
     def __str__(self, indent_level=0, additional_info=None):
         indentation = " " * 4 * indent_level
@@ -163,7 +169,7 @@ class Instructions(Node):
     def check_semantics(self, scope):
         for node in self.instructions:
             try:
-                node.check_semantics(scope)
+                node.check_type(scope)
             except CompileError as error:
                 # Keep going, so one run reports the errors of all instructions.
                 scope.errors.append(error)

@@ -22,8 +22,8 @@ class BinOp(Instruction):
         return super().__str__(indent_level, f"({self.op})")
 
     def check_semantics(self, scope):
-        left_type = self.left.check_semantics(scope)
-        right_type = self.right.check_semantics(scope)
+        left_type = self.left.check_type(scope)
+        right_type = self.right.check_type(scope)
         if self.op in ("and", "or", "xor"):
             self.__check_operands(left_type, right_type, (Types.Bool,))
             return Types.Bool
@@ -131,7 +131,7 @@ class UnOp(Instruction):
         return super().__str__(indent_level, f"({self.op})")
 
     def check_semantics(self, scope):
-        operand_type = self.left.check_semantics(scope)
+        operand_type = self.left.check_type(scope)
         allowed_types = (Types.Bool,) if self.op == "!" else NUMERIC_TYPES
         if operand_type not in allowed_types:
             raise CompileError(
@@ -160,7 +160,7 @@ class Length(Instruction):
         self.type = "length"
 
     def check_semantics(self, scope):
-        value_type = self.left.check_semantics(scope)
+        value_type = self.left.check_type(scope)
         if value_type is not Types.String:
             raise CompileError(
                 self.line_no, f"length accepts only strings, not {value_type.value}"

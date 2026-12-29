@@ -62,6 +62,11 @@ INVALID = {
 
 
 class InvalidPrograms(MajanTestCase):
+    def test_no_wat_is_written(self):
+        result = self.compile_majan("int a;\na = true;", target="wat")
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse((self.dir / "output.wat").exists())
+
     def test_all_semantic_errors_are_reported(self):
         result = self.compile_majan("int a;\nb = 1;\na = 1;\na = true;")
         self.assertRegex(result.stderr, r"(?s)line 2\b.*line 4\b")

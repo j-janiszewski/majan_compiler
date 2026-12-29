@@ -58,8 +58,8 @@ class Assign(Instruction):
         self.type = "assign"
 
     def check_semantics(self, scope):
-        variable_type = self.left.check_semantics(scope)
-        value_type = self.right.check_semantics(scope)
+        variable_type = self.left.check_type(scope)
+        value_type = self.right.check_type(scope)
         if not can_convert(value_type, variable_type):
             raise CompileError(
                 self.line_no,

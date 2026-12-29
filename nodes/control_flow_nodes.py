@@ -10,7 +10,7 @@ from .common import (
 
 
 def check_condition(instruction, name, scope):
-    condition_type = instruction.condition.check_semantics(scope)
+    condition_type = instruction.condition.check_type(scope)
     if condition_type is not Types.Bool:
         raise CompileError(
             instruction.line_no,
@@ -124,7 +124,7 @@ class Function(Instruction):
         for param in self.params:
             local_scope.declare_variable(param.name, param.variable_type, param.line_no)
         self.left.check_semantics(local_scope)
-        return_type = self.right.check_semantics(local_scope)
+        return_type = self.right.check_type(local_scope)
         if not can_convert(return_type, self.return_type):
             raise CompileError(
                 self.right.line_no,
@@ -160,7 +160,7 @@ class Return(Instruction):
         self.type = "return"
 
     def check_semantics(self, scope):
-        return self.left.check_semantics(scope)
+        return self.left.check_type(scope)
 
     def write_code(self, output_lines: list):
         return self.left.write_code(output_lines)
@@ -195,7 +195,7 @@ class Call(Instruction):
                 f"but got {len(self.arguments)}",
             )
         for argument, param in zip(self.arguments, function.params):
-            argument_type = argument.check_semantics(scope)
+            argument_type = argument.check_type(scope)
             if not can_convert(argument_type, param.variable_type):
                 raise CompileError(
                     self.line_no,
