@@ -1,0 +1,205 @@
+:root {
+  --ground: #edf1f2;
+  --surface: #ffffff;
+  --ink: #16262b;
+  --muted: #56686e;
+  --line: #c8d3d6;
+  --accent: #0b6670;
+  --on-accent: #ffffff;
+  --error: #a92c1c;
+  --error-ground: #fbe9e5;
+  --token-keyword: #7b3294;
+  --token-type: #0b6670;
+  --token-string: #8a5300;
+  --token-number: #1f5fa8;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --code-size: 0.875rem;
+  --code-line: 1.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #10191c;
+    --surface: #182327;
+    --ink: #dfe8ea;
+    --muted: #97a9af;
+    --line: #33444a;
+    --accent: #6cc3cc;
+    --on-accent: #0c1a1d;
+    --error: #ff9e8c;
+    --error-ground: #3a211d;
+    --token-keyword: #d5a3e8;
+    --token-type: #6cc3cc;
+    --token-string: #e5b96f;
+    --token-number: #93bdf0;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  height: 100vh;
+  min-height: 42rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+  background: var(--ground);
+  color: var(--ink);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.25rem; }
+h1 { margin: 0; font-size: 1.5rem; letter-spacing: 0.08em; }
+header p { margin: 0; color: var(--muted); }
+nav { display: flex; gap: 1.25rem; margin-left: auto; }
+
+main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 1.5rem;
+  min-height: 0;
+}
+
+section { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+
+.toolbar { display: flex; align-items: center; gap: 0.75rem; height: 3rem; }
+
+select, button, textarea { font: inherit; color: inherit; }
+
+select {
+  flex: 0 1 16rem;
+  min-width: 0;
+  height: 2.25rem;
+  padding: 0 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+#run {
+  margin-left: auto;
+  min-width: 6rem;
+  height: 2.25rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: 4px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#run:disabled { opacity: 0.55; cursor: default; }
+#run.stop { background: var(--error); }
+
+pre, .editor, #input { font-family: var(--mono); font-size: var(--code-size); line-height: var(--code-line); }
+pre { margin: 0; tab-size: 4; }
+
+.editor, #input, .panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+/* The textarea has invisible text and lies on top of its highlighted copy, so both
+   must use exactly the same font, line height, padding and tab size. */
+.editor { flex: 1; display: flex; height: 0; min-height: 18rem; overflow: hidden; }
+.editor:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+#gutter {
+  flex: none;
+  min-width: 3rem;
+  /* Extra space at the bottom, to scroll as far as a textarea with a scrollbar. */
+  padding: 0.5rem 0 3rem;
+  overflow: hidden;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+#gutter div { padding: 0 0.75rem; }
+#gutter .error { background: var(--error-ground); color: var(--error); font-weight: 700; }
+
+.code { position: relative; flex: 1; overflow: hidden; }
+#highlight, #source {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border: 0;
+  font: inherit;
+  tab-size: 4;
+  white-space: pre;
+}
+#highlight { inset: 0 auto auto 0; min-width: 100%; pointer-events: none; }
+#source {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  overflow: auto;
+  outline: none;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ink);
+}
+#source::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+
+.token-comment { color: var(--muted); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-type { color: var(--token-type); }
+.token-keyword { color: var(--token-keyword); }
+
+label { color: var(--muted); font-size: 0.875rem; }
+.program > label { margin: 0.75rem 0 0.25rem; }
+#input { width: 100%; padding: 0.5rem 0.75rem; resize: vertical; }
+
+[role="tab"] {
+  height: 3rem;
+  padding: 0 0.25rem;
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+[role="tab"][aria-selected="true"] { color: var(--ink); border-color: var(--accent); font-weight: 600; }
+
+.panel { flex: 1; height: 0; min-height: 18rem; padding: 0.5rem 0.75rem; overflow: auto; }
+#output { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+#errors { margin: 0; padding: 0; list-style: none; }
+#errors button {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  background: var(--error-ground);
+  color: var(--error);
+  border: 0;
+  border-radius: 4px;
+  text-align: left;
+  cursor: pointer;
+}
+#errors button:hover { text-decoration: underline; }
+
+#status { min-height: 1.5rem; margin: 0.75rem 0 0.25rem; font-size: 0.875rem; }
+#status.error { color: var(--error); }
+.note, footer { margin: 0; color: var(--muted); font-size: 0.875rem; }
+.note { max-width: 65ch; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 50rem) {
+  body { height: auto; min-height: 100vh; padding: 1rem; }
+  nav { margin-left: 0; }
+  main { grid-template: none / minmax(0, 1fr); }
+  .editor, .panel { flex: none; height: 22rem; }
+  /* iOS zooms into fields with text smaller than 16px. */
+  :root { --code-size: 1rem; }
+}

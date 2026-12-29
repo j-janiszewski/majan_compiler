@@ -1,0 +1,14 @@
+# Strings: a triangle
+string stars, name;
+int i;
+
+while (i < 8) {
+    stars = stars + "*";
+    write(stars);
+    i = i + 1;
+}
+
+read(name);
+write("Hello, " + name + "!");
+write("Letters in your name:");
+write(length(name));

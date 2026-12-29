@@ -1,0 +1,17 @@
+# Average of numbers (uses input)
+int count, i;
+float number, sum;
+
+read(count);
+while (i < count) {
+    read(number);
+    sum = sum + number;
+    i = i + 1;
+}
+
+if (count > 0) {
+    write("The average is");
+    write(sum / count);
+} else {
+    write("There are no numbers.");
+}

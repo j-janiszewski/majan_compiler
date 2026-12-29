@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MAJAN playground</title>
+  <meta name="description" content="Write, compile and run programs in MAJAN, a small educational language, in your browser.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b6670'/><path d='M3.5 12V4L8 9l4.5-5v8' fill='none' stroke='white' stroke-width='1.8'/></svg>">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <header>
+    <h1>MAJAN</h1>
+    <p>A small programming language with its own compiler, running in your browser.</p>
+    <nav>
+      <a href="https://github.com/j-janiszewski/majan_compiler/blob/master/instruction.pdf">Language manual</a>
+      <a href="https://github.com/j-janiszewski/majan_compiler">Source code</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="program" aria-label="Program">
+      <div class="toolbar">
+        <label for="example">Example</label>
+        <select id="example"></select>
+        <button id="run" type="button" title="Ctrl+Enter or ⌘+Enter" disabled>Run</button>
+      </div>
+      <div class="editor">
+        <div id="gutter" aria-hidden="true"></div>
+        <div class="code">
+          <pre id="highlight" aria-hidden="true"></pre>
+          <textarea id="source" aria-label="Source code" aria-describedby="editor-help"
+            spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea>
+        </div>
+      </div>
+      <p id="editor-help" class="visually-hidden">Tab indents. Press Escape, then Tab, to leave the editor.</p>
+      <label for="input">Input for <code>read</code>, filled in before the run</label>
+      <textarea id="input" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    </section>
+
+    <section class="results" aria-label="Results">
+      <div class="toolbar" role="tablist" aria-label="Results">
+        <button type="button" role="tab" id="tab-output" aria-controls="panel-output" aria-selected="true">Output</button>
+        <button type="button" role="tab" id="tab-ast" aria-controls="panel-ast" aria-selected="false" tabindex="-1">AST</button>
+        <button type="button" role="tab" id="tab-llvm" aria-controls="panel-llvm" aria-selected="false" tabindex="-1">LLVM IR</button>
+        <button type="button" role="tab" id="tab-wat" aria-controls="panel-wat" aria-selected="false" tabindex="-1">WAT</button>
+      </div>
+      <div class="panel" role="tabpanel" id="panel-output" aria-labelledby="tab-output" tabindex="0">
+        <ul id="errors" hidden></ul>
+        <pre id="output"></pre>
+      </div>
+      <pre class="panel" role="tabpanel" id="panel-ast" aria-labelledby="tab-ast" tabindex="0" hidden></pre>
+      <pre class="panel" role="tabpanel" id="panel-llvm" aria-labelledby="tab-llvm" tabindex="0" hidden></pre>
+      <pre class="panel" role="tabpanel" id="panel-wat" aria-labelledby="tab-wat" tabindex="0" hidden></pre>
+      <p id="status" role="status"></p>
+      <p class="note">The output comes from the WebAssembly version of your program (WAT). The LLVM IR is what the compiler generates for native programs; it is not run here.</p>
+    </section>
+  </main>
+
+  <footer>
+    Made by Jan Janiszewski and Maciej Zalewski for the course “Formal languages and compilers”
+    at Warsaw University of Technology, 2023.
+  </footer>
+</body>
+</html>

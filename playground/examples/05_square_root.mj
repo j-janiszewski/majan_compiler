@@ -1,0 +1,17 @@
+# Floats: square root
+# Newton's method: every step gets closer to the square root.
+function float squareRoot(float x)
+{
+    float guess;
+    int step;
+    guess = x;
+    while (step < 20) {
+        guess = (guess + x / guess) / 2;
+        step = step + 1;
+    }
+    return guess;
+}
+
+write(squareRoot(2));
+write(squareRoot(144));
+write(squareRoot(0.25));

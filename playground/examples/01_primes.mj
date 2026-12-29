@@ -1,0 +1,31 @@
+# Prime numbers
+int n;
+
+# MAJAN has no modulo operator, so we write our own.
+function int modulo(int a, int b)
+{
+    return a - a / b * b;
+}
+
+# Returns 1 for prime numbers and 0 for others.
+function int isPrime(int n)
+{
+    int divisor, result;
+    divisor = 2;
+    result = 1;
+    while (result == 1 and divisor * divisor <= n) {
+        if (modulo(n, divisor) == 0) {
+            result = 0;
+        }
+        divisor = divisor + 1;
+    }
+    return result;
+}
+
+n = 2;
+while (n < 50) {
+    if (isPrime(n) == 1) {
+        write(n);
+    }
+    n = n + 1;
+}

@@ -1,0 +1,17 @@
+# Mistakes the compiler finds
+int a;
+bool ready;
+
+function int double(int x)
+{
+    return x * 2;
+}
+
+a = 1.5;
+b = 3;
+ready = a + 1;
+a = double(1, 2);
+
+if (a) {
+    write("a is not a bool");
+}
