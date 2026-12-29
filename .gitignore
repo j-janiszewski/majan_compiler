@@ -2,5 +2,5 @@
 __pycache__
 *.ll
 *.C
-
+CLAUDE.md
 *.txt

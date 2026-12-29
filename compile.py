@@ -1,83 +1,33 @@
 """ Example of usage:
 python compile.py <program-to-compile>
 """
-from nodes import AST
-from parser_lexer import parser
 import sys
 
-if len(sys.argv) > 1:
-    with open(sys.argv[1], "r") as f:
-        data = f.read()
-else:
-    data = """
-    int ga;
-    float gb;
+from compiler import compile_source
 
-    function float sum(int a, float b){
-        float c;
 
-        float gb;
-        gb = 5.0;
-        write(gb);
+def main():
+    if len(sys.argv) != 2:
+        print("Usage: python compile.py <program-to-compile>", file=sys.stderr)
+        return 2
+    try:
+        with open(sys.argv[1], "r", encoding="utf-8") as f:
+            source = f.read()
+    except (OSError, UnicodeDecodeError) as error:
+        print(f"Cannot read {sys.argv[1]}: {error}", file=sys.stderr)
+        return 2
 
-        c = a + b;
-        return c;
-    }
+    result = compile_source(source)
+    if result.errors:
+        for error in result.errors:
+            print(error, file=sys.stderr)
+        return 1
 
-    ga = 1;
-    gb = 2.0;
-    float c;
-    c = sum(ga, gb);
-    write(c);
-    """
+    print(result.ast)
+    with open("output.ll", "w", encoding="utf-8") as f:
+        f.write(result.llvm_ir)
+    return 0
 
-    data1 = """
-    function int nope(int a){
-        return a;
-    }
 
-    function float test(int a, float b){
-        float c;
-        c = a + b;
-        write(c);
-        return c;
-    }
-
-    int aa;
-    aa = 1;
-    float bb;
-    bb = 2.0;
-    float cc;
-    cc = test(aa, bb);
-    write(cc);
-    """
-
-    data2 = """
-    string b;
-
-    function int test(){
-        string a;
-        a = "test";
-        write(a);
-        a = a + b;
-        write(a);
-    }
-
-    int a;
-    b = "pies";
-    a = 3;
-    a = a + 1;
-    test();
-    write(a);
-    write(a);
-    """
-
-result = parser.parse(data)
-
-print(result)
-
-ast = AST(result)
-
-ast.check_semantic_errors()
-
-ast.create_llvm_output("output")
+if __name__ == "__main__":
+    sys.exit(main())

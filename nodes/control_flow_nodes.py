@@ -1,12 +1,28 @@
-from .common import Instruction, Types, ProgramMemory
-from .values_nodes import IntValue, FloatValue, Variable
+from .common import (
+    CompileError,
+    Instruction,
+    ProgramMemory,
+    Scope,
+    Types,
+    can_convert,
+    write_conversion,
+)
+
+
+def check_condition(instruction, name, scope):
+    condition_type = instruction.condition.check_semantics(scope)
+    if condition_type is not Types.Bool:
+        raise CompileError(
+            instruction.line_no,
+            f"Condition of {name} must be bool, not {condition_type.value}",
+        )
 
 
 class While(Instruction):
     def __init__(self, line_no, condition, left) -> None:
         super().__init__(line_no, left)
         self.condition = condition
-        self.type = "while node"
+        self.type = "while"
 
     def __str__(self, indent_level=0):
         indentation = " " * 4 * indent_level
@@ -17,43 +33,29 @@ class While(Instruction):
         node_as_text += f"\n{self.left.__str__(indent_level+1)}"
         return node_as_text
 
-    def check_semantics(self, variables_dict):
-        cond_semantic_check, cond_type = self.condition.check_semantics(variables_dict)
-        if cond_type != Types.Bool:
-            print(
-                f"ERROR: {cond_type} passed as a condition for if (line: {self.line_no})"
-            )
-            return (1, "")
-        if cond_semantic_check != 0:
-            return (1, "")
-        left_semantic_check, _ = self.left.check_semantics(variables_dict)
-        if left_semantic_check != 0:
-            return (1, "")
-        return 0, ""
+    def check_semantics(self, scope):
+        check_condition(self, "while", scope)
+        self.left.check_block_semantics(scope)
 
     def write_code(self, output_lines: list):
-        cond_label = ProgramMemory.increment_and_read_label()
-        loop_label = ProgramMemory.increment_and_read_label()
-        end_label = ProgramMemory.increment_and_read_label()
+        cond_label = ProgramMemory.new_label()
+        loop_label = ProgramMemory.new_label()
+        end_label = ProgramMemory.new_label()
         self.write_llvm_goto_label(output_lines, cond_label)
         self.write_llvm_label(output_lines, cond_label)
-        _, cond_mem_id, cond_val = self.condition.write_code(output_lines)
-        if cond_val != "":
-            self.write_llvm_if(output_lines, cond_val, loop_label, end_label)
-        else:
-            self.write_llvm_if(output_lines, f"%{cond_mem_id}", loop_label, end_label)
+        _, condition = self.condition.write_code(output_lines)
+        self.write_llvm_if(output_lines, condition, loop_label, end_label)
         self.write_llvm_label(output_lines, loop_label)
         self.left.write_code(output_lines)
         self.write_llvm_goto_label(output_lines, cond_label)
         self.write_llvm_label(output_lines, end_label)
-        return 0
 
 
 class If(Instruction):
     def __init__(self, line_no, condition, left, right=None) -> None:
         super().__init__(line_no, left, right)
         self.condition = condition
-        self.type = "if node"
+        self.type = "if"
 
     def __str__(self, indent_level=0):
         indentation = " " * 4 * indent_level
@@ -67,144 +69,153 @@ class If(Instruction):
             node_as_text += f"\n{self.right.__str__(indent_level+1)}"
         return node_as_text
 
-    def check_semantics(self, variables_dict):
-        cond_semantic_check, cond_type = self.condition.check_semantics(variables_dict)
-        if cond_type != Types.Bool:
-            print(
-                f"ERROR: {cond_type} passed as a condition for if (line: {self.line_no})"
-            )
-            return (1, "")
-        if cond_semantic_check != 0:
-            return (1, "")
-        left_semantic_check, _ = self.left.check_semantics(variables_dict)
-        if left_semantic_check != 0:
-            return (1, "")
+    def check_semantics(self, scope):
+        check_condition(self, "if", scope)
+        self.left.check_block_semantics(scope)
         if self.right:
-            right_semantic_check, _ = self.right.check_semantics(variables_dict)
-            if right_semantic_check != 0:
-                return (1, "")
-        return 0, ""
+            self.right.check_block_semantics(scope)
 
     def write_code(self, output_lines: list):
-        _, cond_mem_id, cond_val = self.condition.write_code(output_lines)
-        then_label = ProgramMemory.increment_and_read_label()
+        _, condition = self.condition.write_code(output_lines)
+        then_label = ProgramMemory.new_label()
+        end_label = ProgramMemory.new_label()
+        else_label = ProgramMemory.new_label() if self.right else end_label
+        self.write_llvm_if(output_lines, condition, then_label, else_label)
+        self.write_llvm_label(output_lines, then_label)
+        self.left.write_code(output_lines)
+        self.write_llvm_goto_label(output_lines, end_label)
         if self.right:
-            else_label = ProgramMemory.increment_and_read_label()
-            end_label = ProgramMemory.increment_and_read_label()
-            if cond_val != "":
-                self.write_llvm_if(output_lines, cond_val, then_label, else_label)
-            else:
-                self.write_llvm_if(
-                    output_lines, f"%{cond_mem_id}", then_label, else_label
-                )
-            self.write_llvm_label(output_lines, then_label)
-            self.left.write_code(output_lines)
-            self.write_llvm_goto_label(output_lines, end_label)
             self.write_llvm_label(output_lines, else_label)
             self.right.write_code(output_lines)
-        else:
-            end_label = ProgramMemory.increment_and_read_label()
-            if cond_val != "":
-                self.write_llvm_if(output_lines, cond_val, then_label, end_label)
-            else:
-                self.write_llvm_if(
-                    output_lines, f"%{cond_mem_id}", then_label, end_label
-                )
-            self.write_llvm_label(output_lines, then_label)
-            self.left.write_code(output_lines)
-        self.write_llvm_goto_label(output_lines, end_label)
+            self.write_llvm_goto_label(output_lines, end_label)
         self.write_llvm_label(output_lines, end_label)
-        return 0
 
 
 class Function(Instruction):
-    def __init__(self, line_no, name, return_type, return_node) -> None:
-        super().__init__(line_no)
+    def __init__(self, line_no, name, return_type, params, body, return_node) -> None:
+        super().__init__(line_no, body, return_node)
         self.name = name
         self.return_type = return_type
-        self.type = "function node"
-        self.return_node = return_node
+        self.params = params
+        self.type = "function"
 
-    def check_semantics(self, variables_dict):  # TODO
-        if self.return_type not in [Types.Int, Types.Float]:
-            return (1, "")
-        right_semantic_check, _= self.right.check_semantics(variables_dict)
-        if right_semantic_check != 0:
-            return (1, "")
-        return (0, "")
+    def __str__(self, indent_level=0):
+        indentation = " " * 4 * indent_level
+        params = ", ".join(f"{p.variable_type.value} {p.name}" for p in self.params)
+        node_as_text = f"{indentation}{self.type} node"
+        node_as_text += f"({self.return_type.value} {self.name}({params}))"
+        node_as_text += f"\n{indentation}Body:"
+        node_as_text += f"\n{self.left.__str__(indent_level+1)}"
+        node_as_text += f"\n{self.right.__str__(indent_level+1)}"
+        return node_as_text
+
+    def check_semantics(self, scope):
+        if scope.parent or scope.block_depth > 0:
+            raise CompileError(
+                self.line_no,
+                "Functions cannot be declared inside functions, if or while",
+            )
+        if self.name in scope.functions:
+            raise CompileError(
+                self.line_no, f"Function '{self.name}' is already defined"
+            )
+        scope.functions[self.name] = self
+        local_scope = Scope(scope)
+        for param in self.params:
+            local_scope.declare_variable(param.name, param.variable_type, param.line_no)
+        self.left.check_semantics(local_scope)
+        return_type = self.right.check_semantics(local_scope)
+        if not can_convert(return_type, self.return_type):
+            raise CompileError(
+                self.right.line_no,
+                f"Function '{self.name}' must return {self.return_type.value}, "
+                f"not {return_type.value}",
+            )
 
     def write_code(self, output_lines: list):
-        ProgramMemory.global_var = False
-        ProgramMemory.main_mem_count = ProgramMemory.mem_counter
-        ProgramMemory.mem_counter = 1
-        ProgramMemory.local_var_dict.clear()
+        ProgramMemory.functions[self.name] = self
+        ProgramMemory.local_vars = {}
+        lines = ProgramMemory.function_lines
+        params = ", ".join(f"{p.variable_type.llvm} %p.{p.name}" for p in self.params)
+        lines.append(f"define private {self.return_type.llvm} @fn.{self.name}({params}) {{")
+        for param in self.params:
+            llvm_type = param.variable_type.llvm
+            pointer = f"%v.{param.name}"
+            ProgramMemory.local_vars[param.name] = (param.variable_type, pointer)
+            lines.append(f"{pointer} = alloca {llvm_type}")
+            lines.append(f"store {llvm_type} %p.{param.name}, {llvm_type}* {pointer}")
+        self.left.write_code(lines)
+        value_type, value = self.right.write_code(lines)
+        value = write_conversion(lines, value_type, self.return_type, value)
+        lines.append(f"ret {self.return_type.llvm} {value}")
+        lines.append("}\n")
+        ProgramMemory.local_vars = None
 
-        ret_type = "i32"    # default case, returns int
-        if self.return_type == "float":
-            ret_type = "double"
 
-        params = self.get_params()
+class Return(Instruction):
+    """The value a function returns; the function itself writes the `ret`."""
 
-        ProgramMemory.buffer.append(f"define {ret_type} @{self.name}({params}) nounwind {{")
+    def __init__(self, line_no, value) -> None:
+        super().__init__(line_no, value)
+        self.type = "return"
 
-        next = self.left
-        while next:
-            ProgramMemory.local_var_dict[next.name] = (
-                next.variable_type,
-                0,
-                ProgramMemory.mem_counter,
+    def check_semantics(self, scope):
+        return self.left.check_semantics(scope)
+
+    def write_code(self, output_lines: list):
+        return self.left.write_code(output_lines)
+
+
+class Call(Instruction):
+    def __init__(self, line_no, name, arguments) -> None:
+        super().__init__(line_no)
+        self.name = name
+        self.arguments = arguments
+        self.type = "function call"
+
+    def __str__(self, indent_level=0):
+        node_as_text = super().__str__(indent_level, f"(name: {self.name})")
+        for argument in self.arguments:
+            node_as_text += f"\n{' ' * 4 * indent_level}Argument:"
+            node_as_text += f"\n{argument.__str__(indent_level + 1)}"
+        return node_as_text
+
+    def check_semantics(self, scope):
+        if scope.find_variable(self.name):
+            raise CompileError(
+                self.line_no, f"'{self.name}' is a variable, so it cannot be called"
             )
-            next.write_param_code(ProgramMemory.buffer, next.name)
-            next = next.left
+        if self.name not in scope.functions:
+            raise CompileError(self.line_no, f"Undeclared function '{self.name}'")
+        function = scope.functions[self.name]
+        if len(self.arguments) != len(function.params):
+            raise CompileError(
+                self.line_no,
+                f"Function '{self.name}' takes {len(function.params)} argument(s), "
+                f"but got {len(self.arguments)}",
+            )
+        for argument, param in zip(self.arguments, function.params):
+            argument_type = argument.check_semantics(scope)
+            if not can_convert(argument_type, param.variable_type):
+                raise CompileError(
+                    self.line_no,
+                    f"Argument '{param.name}' of function '{self.name}' must be "
+                    f"{param.variable_type.value}, not {argument_type.value}",
+                )
+        return function.return_type
 
-        if self.right:
-            self.right.write_code(ProgramMemory.buffer)
-        self.write_return_code(ProgramMemory.buffer, ret_type)
-
-        ProgramMemory.buffer.append(f"}}\n")
-        ProgramMemory.function_lines.extend(ProgramMemory.buffer)
-
-        ProgramMemory.global_var = True
-        ProgramMemory.mem_counter = ProgramMemory.main_mem_count
-        ProgramMemory.main_mem_count = 1
-        ProgramMemory.buffer = []
-        ProgramMemory.local_var_dict.clear()
-        return 0
-    
-    def get_params(self):
-        params = []
-        next = self.left
-        while next:
-            if next.variable_type is Types.Int:
-                params.append(f"i32 %{next.name}")
-            elif next.variable_type is Types.Float:
-                params.append(f"double %{next.name}")
-            next = next.left
-        return ", ".join(params)
-    
-    def write_return_code(self, output_lines, return_type):
-        if isinstance(self.return_node, IntValue):
-            output_lines.append(f"ret {return_type} {self.return_node.value}")
-        elif isinstance(self.return_node, FloatValue):
-            output_lines.append(f"ret {return_type} {self.return_node.value}")
-        elif isinstance(self.return_node, Variable):
-            if self.return_node.name in ProgramMemory.local_var_dict:
-                var_type, _, var_mem_id = ProgramMemory.local_var_dict[self.return_node.name]
-                if var_type is Types.Int:                   
-                    output_lines.append(f"%{ProgramMemory.mem_counter} = load i32, i32* %{var_mem_id}, align 4")
-                elif var_type is Types.Float:
-                    output_lines.append(f"%{ProgramMemory.mem_counter} = load double, double* %{var_mem_id}, align 8")
-                output_lines.append(f"ret {return_type} %{ProgramMemory.increment_and_read_mem()}")
-            elif self.return_node.name in ProgramMemory.variables_dict:
-                var_type, _, var_mem_id = ProgramMemory.variables_dict[self.return_node.name]
-                if var_type is Types.Int:                   
-                    output_lines.append(f"%{ProgramMemory.mem_counter} = load i32, i32* @g{var_mem_id}, align 4")
-                elif var_type is Types.Float:
-                    output_lines.append(f"%{ProgramMemory.mem_counter} = load double, double* @g{var_mem_id}, align 8")
-                output_lines.append(f"ret {return_type} %{ProgramMemory.increment_and_read_mem()}")
-            else:
-                print(f"ERROR: Function {self.name} has invalid return - variable not found: local > global")
-        else:
-            print(f"ERROR: Function {self.name} has invalid return.")
-
-    
+    def write_code(self, output_lines: list):
+        function = ProgramMemory.functions[self.name]
+        arguments = []
+        for argument, param in zip(self.arguments, function.params):
+            value_type, value = argument.write_code(output_lines)
+            value = write_conversion(
+                output_lines, value_type, param.variable_type, value
+            )
+            arguments.append(f"{param.variable_type.llvm} {value}")
+        register = ProgramMemory.new_register()
+        output_lines.append(
+            f"{register} = call {function.return_type.llvm} "
+            f"@fn.{self.name}({', '.join(arguments)})"
+        )
+        return function.return_type, register

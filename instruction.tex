@@ -26,7 +26,7 @@
 % Frontmatter data; appears on title page
 \title{MAJAN programming language \\User manual}
 \version{0.0.1}
-\author{Overleaf}
+\author{Jan Janiszewski and Maciej Zalewski}
 
 
 \begin{document}
@@ -109,10 +109,10 @@ This section describes all elements of the MAJAN language broken down into keywo
 \textbf{Text value} is a character string starting and ending with double quote symbol (\textbf{"}). \\[1\baselineskip]
 
 \subsection{Ignored elements}
-The following elements may also be part of programs written in <name>; they are ignored by the compiler:
+The following elements may also be part of programs written in MAJAN; they are ignored by the compiler:
 
 \textbf{Single line comment} - starts with hash symbol (\textbf{\#}), after it any sequence of characters can be placed\\[1\baselineskip]
-\textbf{Indendation} - leading spaces, either tabs (\textbf{\textbackslash t}) or whitespace .
+\textbf{Indentation} - leading spaces, either tabs (\textbf{\textbackslash t}) or whitespace .
 \section{Program structure}
 
 Program structure is important and it should be as follows:
@@ -139,7 +139,7 @@ b = 2;
 sum(a, b);
 \end{alltt}
 
-Code outside of function declarations is treated as a main function code. Every identifier that is used must be declared before usage.\t
+Code outside of function declarations is treated as a main function code. Every identifier that is used must be declared before usage.
 
 IDs work in order: local variables > global variables > functions. If there are global variable and local variable with the same ID, local variable has priority.
 
@@ -153,7 +153,7 @@ float b, c, d;
 string s;
 bool tr;
 \end{alltt}
-Variables declared outside of the function declaration are treated as global variables that can be accessed inside functions. They should be declared at the very beginning of the program. Variables cannot be declared inside if statements and loops.
+Variables declared outside of the function declaration are treated as global variables that can be accessed inside functions. They should be declared at the very beginning of the program. Variables cannot be declared inside if statements and loops. A variable that has not been assigned yet has the value 0, \textbf{false} or an empty string, depending on its type.
 
 \subsection{Functions}
 Functions should be declared after global variables. The order of declaration matters, if one wants to nest functions, the nested one should be declared first. Function declaration must have \textbf{function} keyword followed by return type (\textbf{int} or \textbf{float}), then ID and in parentheses one can pass parameters by specifying type (\textbf{int} or \textbf{float}) and ID. Code of the function must be between curly brackets and at the end one must specify returned value explicitly.
@@ -188,13 +188,23 @@ x+y;
 (a>= 0 and a<10) or b >3;
 677.4343;
 \end{alltt}
-As can be seen above, it is possible to add brackets to expressions to split them into sub-expressions. Both values and predefined variables can be used in expressions. The keywords \textbf{true} and \textbf{true}  represent the respective boolean values.
-\subsubsection{Arthmetic operators}
-Arthmetic operators can only be used on integer and float values, but is possible to mix them:
+As can be seen above, it is possible to add brackets to expressions to split them into sub-expressions. Both values and predefined variables can be used in expressions. The keywords \textbf{true} and \textbf{false} represent the respective boolean values.
+Operators are listed below from the strongest to the weakest. Operators of the same strength are evaluated from left to right.
+\begin{enumerate}
+    \item $!$ and the signs + and - before a value
+    \item $*$ and /
+    \item + and -
+    \item ==, $>$, $>=$, $<$ and $<=$
+    \item and
+    \item xor
+    \item or
+\end{enumerate}
+\subsubsection{Arithmetic operators}
+Arithmetic operators can only be used on integer and float values, but is possible to mix them:
 \begin{alltt}
 6 + 0.6;
 \end{alltt}
-The value of this expression will be of type float. Exception to the rule mentioned at the beginning of this section is string type. It is possible to add string values together, result of such operation is concatenation of these strings.
+The value of this expression will be of type float. Dividing two integers gives an integer, rounded towards zero. Dividing an integer by zero stops the program with an error message and exit code 1. Exception to the rule mentioned at the beginning of this section is string type. It is possible to add string values together, result of such operation is concatenation of these strings. The length of a string in bytes is returned by \textbf{length}, for example \texttt{length(s)}.
 \subsubsection{Comparison operators}
 Comparison operators can only be used on matching types. String type is not supported.
 \subsubsection{Boolean operators}
@@ -230,7 +240,7 @@ A loop statement begins with a \textbf{while} keyword followed by a boolean expr
 Example:
 \begin{alltt}
 int a;
-a=6
+a=6;
 while(a <10)\{
 a= a +1;
 \} 
@@ -243,10 +253,10 @@ Example:
 int a;
 read(a); 
 \end{alltt}
-Reading the values of boolean variables is not supported.
+Reading the values of boolean variables is not supported. For strings, one word is read, up to 255 bytes long.
 
 \subsection{Write instruction}
-The write instruction starts with the keyword \textbf{write} followed by an expression enclosed in brackets. As a result of executing the instruction, value of provided expression is displayed on output stream.
+The write instruction starts with the keyword \textbf{write} followed by an expression enclosed in brackets. As a result of executing the instruction, value of provided expression is displayed on output stream, followed by a new line.
 Example: 
 \begin{alltt}
 write(2 + 5 * 3 + 3);
@@ -256,5 +266,5 @@ In order to compile your source file to LLVM code following command should be ex
 \begin{lstlisting}[language=bash]
   python compile.py <path_to_your_source_file>
 \end{lstlisting}
-In the same directory where compile.py is located file named output.ll sould appear.
+In the same directory where compile.py is located file named output.ll should appear. If the program contains errors, they are printed with their line numbers, the compiler exits with a non-zero code and the file is not written.
 \end{document}

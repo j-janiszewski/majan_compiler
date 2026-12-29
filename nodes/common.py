@@ -1,48 +1,120 @@
 from enum import Enum
 
 
-class ProgramMemory(object):
-    string_count = 0
-    mem_counter = 1
-    labels_count = 1
-    variables_dict = dict()
-    local_var_dict = dict()
-    function_dict = dict()
-    header_lines = []
-    str_alias = 1
-    buffer_size = 16
-
-    global_var = True
-    global_counter = 1
-    main_mem_count = 1
-    buffer = []
-    function_lines = []
-
-    @classmethod
-    def increment_and_read_mem(cls):
-        cls.mem_counter += 1
-        return cls.mem_counter - 1
-
-    @classmethod
-    def increment_and_read_label(cls):
-        cls.labels_count += 1
-        return cls.labels_count - 1
-
-
 class Types(Enum):
     Int = "int"
     Float = "float"
     Bool = "bool"
     String = "string"
 
+    @property
+    def llvm(self):
+        return LLVM_TYPES[self]
 
-class WriteMode(Enum):
-    Global = "global"
-    Local = "local"
-    FunCall = "funcall"
+
+LLVM_TYPES = {
+    Types.Int: "i32",
+    Types.Float: "double",
+    Types.Bool: "i1",
+    Types.String: "i8*",
+}
+
+# Value of a variable that has not been assigned yet.
+DEFAULT_VALUES = {
+    Types.Int: "0",
+    Types.Float: "0.0",
+    Types.Bool: "0",
+    Types.String: "getelementptr inbounds ([1 x i8], [1 x i8]* @.empty, i32 0, i32 0)",
+}
+
+
+class CompileError(Exception):
+    def __init__(self, line, message) -> None:
+        super().__init__(message)
+        self.line = line
+        self.message = message
+
+    def __str__(self):
+        return f"ERROR (line {self.line}): {self.message}"
+
+
+class ProgramMemory(object):
+    """State of code generation. Must be reset before each compilation.
+
+    User names are prefixed in the IR (`@g.x`, `%v.x`, `%p.x`, `@fn.x`), so they
+    can't clash with registers (`%t1`), labels (`%l1`) or C functions.
+    """
+
+    @classmethod
+    def reset(cls):
+        cls.register_count = 0
+        cls.label_count = 0
+        cls.string_count = 0
+        cls.global_lines = []
+        cls.function_lines = []
+        cls.functions = {}  # name -> Function node
+        cls.global_vars = {}  # name -> (type, pointer)
+        cls.local_vars = None  # same, or None outside functions
+
+    @classmethod
+    def new_register(cls):
+        cls.register_count += 1
+        return f"%t{cls.register_count}"
+
+    @classmethod
+    def new_label(cls):
+        cls.label_count += 1
+        return f"l{cls.label_count}"
+
+    @classmethod
+    def find_variable(cls, name):
+        if cls.local_vars is not None and name in cls.local_vars:
+            return cls.local_vars[name]
+        return cls.global_vars[name]
+
+
+class Scope:
+    """Names visible to the semantic checks: local variables > global variables."""
+
+    def __init__(self, parent=None) -> None:
+        self.parent = parent
+        self.variables = {}  # name -> type
+        self.functions = parent.functions if parent else {}  # name -> Function node
+        self.block_depth = 0  # how many if/while blocks we are in
+        self.errors = parent.errors if parent else []
+
+    def find_variable(self, name):
+        if name in self.variables:
+            return self.variables[name]
+        return self.parent.find_variable(name) if self.parent else None
+
+    def declare_variable(self, name, variable_type, line_no):
+        if name in self.variables:
+            raise CompileError(line_no, f"Variable '{name}' is already defined")
+        self.variables[name] = variable_type
+
+
+def write_conversion(output_lines, from_type, to_type, operand):
+    """Convert int to float where needed; the semantic checks allow nothing else."""
+    if from_type is Types.Int and to_type is Types.Float:
+        register = ProgramMemory.new_register()
+        output_lines.append(f"{register} = sitofp i32 {operand} to double")
+        return register
+    return operand
+
+
+def can_convert(from_type, to_type):
+    return from_type is to_type or (from_type is Types.Int and to_type is Types.Float)
 
 
 class Node:
+    """Every node has two methods:
+
+    check_semantics(scope) returns the type (None for statements) or raises CompileError.
+    write_code(output_lines) appends LLVM IR; expressions return (type, operand),
+    where the operand is a register or a constant.
+    """
+
     def __init__(self, line_no, left=None, right=None) -> None:
         self.left = left
         self.right = right
@@ -63,141 +135,133 @@ class Node:
 
 
 class Instruction(Node):
-    def write_llvm_if(
-        self, output_lines: list, val, first_case_label, second_case_label
-    ):
+    def write_llvm_if(self, output_lines: list, val, first_case_label, second_case_label):
         output_lines.append(
-            f"br i1 {val}, label %l{first_case_label}, label %l{second_case_label}"
+            f"br i1 {val}, label %{first_case_label}, label %{second_case_label}"
         )
 
     def write_llvm_goto_label(self, output_lines: list, label):
-        output_lines.append(f"br label %l{label}")
+        output_lines.append(f"br label %{label}")
 
     def write_llvm_label(self, output_lines: list, label):
-        output_lines.append(f"l{label}:")
+        output_lines.append(f"{label}:")
 
 
 class Instructions(Node):
-    def __init__(self, line_no, instructions_node=None) -> None:
+    def __init__(self, line_no) -> None:
         super().__init__(line_no)
-        if instructions_node:
-            if isinstance(instructions_node, Instructions):
-                self.instructions = instructions_node.instructions
-            else:
-                self.instructions = [instructions_node]
-        else:
-            self.instructions = list()
+        self.type = "instructions"
+        self.instructions = []
 
     def __str__(self, indent_level=0):
         indentation = " " * 4 * indent_level
-        node_as_text = f"{indentation} Instructions node:\n"
+        node_as_text = f"{indentation}Instructions node:"
         for i, inst in enumerate(self.instructions):
-            node_as_text += f" {indentation}{i}: {inst.__str__(indent_level)} \n"
+            node_as_text += f"\n{indentation}{i}:\n{inst.__str__(indent_level + 1)}"
         return node_as_text
 
-    def check_semantics(self, variables_dict):
+    def check_semantics(self, scope):
         for node in self.instructions:
-            semantic_check, _ = node.check_semantics(variables_dict)
-            if semantic_check != 0:
-                return 1, ""
-        return 0, ""
+            try:
+                node.check_semantics(scope)
+            except CompileError as error:
+                # Keep going, so one run reports the errors of all instructions.
+                scope.errors.append(error)
+
+    def check_block_semantics(self, scope):
+        scope.block_depth += 1
+        self.check_semantics(scope)
+        scope.block_depth -= 1
 
     def write_code(self, output_lines: list):
         for node in self.instructions:
-            if node.type == "init node":
-                var_type = node.variable_type
-                next = node.left
-                while next:
-                    if(ProgramMemory.global_var):
-                        ProgramMemory.variables_dict[next.name] = (
-                            var_type,
-                            0,
-                            ProgramMemory.global_counter,
-                        )
-                    else:
-                        ProgramMemory.local_var_dict[next.name] = (
-                            var_type,
-                            0,
-                            ProgramMemory.mem_counter,
-                        )
-                    next.write_init_code(output_lines)
-                    next = next.left
-            elif node.type == "function node":
-                return_type = Types.Int
-                if node.return_type == "float":
-                    return_type = Types.Float
-                ProgramMemory.function_dict[node.name] = (
-                            return_type,
-                            0,
-                            -1,
-                        )
-                node.write_code(output_lines)
-            elif node.type == "function call":
-                node.write_code(output_lines)
-            elif isinstance(node, Instruction):
-                node.write_code(output_lines)
-        return 0
+            node.write_code(output_lines)
+
+
+# Constants and helper functions used by the generated code.
+LLVM_RUNTIME = r"""@.empty = private constant [1 x i8] c"\00"
+@.true = private constant [5 x i8] c"True\00"
+@.false = private constant [6 x i8] c"False\00"
+@.write_int = private constant [4 x i8] c"%d\0A\00"
+@.write_float = private constant [4 x i8] c"%f\0A\00"
+@.write_string = private constant [4 x i8] c"%s\0A\00"
+@.read_int = private constant [3 x i8] c"%d\00"
+@.read_float = private constant [4 x i8] c"%lf\00"
+@.read_string = private constant [6 x i8] c"%255s\00"
+@.division_by_zero = private constant [33 x i8] c"Runtime error: division by zero\0A\00"
+
+declare i32 @printf(i8*, ...)
+declare i32 @dprintf(i32, i8*, ...)
+declare i32 @scanf(i8*, ...)
+declare i8* @malloc(i64)
+declare i64 @strlen(i8*)
+declare i8* @strcpy(i8*, i8*)
+declare i8* @strcat(i8*, i8*)
+declare void @exit(i32)
+
+define private i32 @rt.divide(i32 %a, i32 %b) {
+  %is_zero = icmp eq i32 %b, 0
+  br i1 %is_zero, label %zero, label %nonzero
+zero:
+  %printed = call i32 (i32, i8*, ...) @dprintf(i32 2, i8* getelementptr inbounds ([33 x i8], [33 x i8]* @.division_by_zero, i32 0, i32 0))
+  call void @exit(i32 1)
+  unreachable
+nonzero:
+  ; The smallest int divided by -1 overflows, so negate instead of dividing.
+  %is_minus_one = icmp eq i32 %b, -1
+  br i1 %is_minus_one, label %negate, label %divide
+negate:
+  %negated = sub i32 0, %a
+  ret i32 %negated
+divide:
+  %quotient = sdiv i32 %a, %b
+  ret i32 %quotient
+}
+
+; Strings are never freed.
+define private i8* @rt.concat(i8* %a, i8* %b) {
+  %a_length = call i64 @strlen(i8* %a)
+  %b_length = call i64 @strlen(i8* %b)
+  %length = add i64 %a_length, %b_length
+  %size = add i64 %length, 1
+  %result = call i8* @malloc(i64 %size)
+  %copied = call i8* @strcpy(i8* %result, i8* %a)
+  %joined = call i8* @strcat(i8* %result, i8* %b)
+  ret i8* %result
+}
+
+define private i8* @rt.read_string() {
+  %result = call i8* @malloc(i64 256)
+  store i8 0, i8* %result
+  %count = call i32 (i8*, ...) @scanf(i8* getelementptr inbounds ([6 x i8], [6 x i8]* @.read_string, i32 0, i32 0), i8* %result)
+  ret i8* %result
+}
+"""
 
 
 class AST:
     def __init__(self, root: Instructions) -> None:
         self.root = root
 
+    def __str__(self):
+        return str(self.root)
+
     def check_semantic_errors(self):
-        variables_dict = dict()
-        if not self.root:
-            return 0
-        for node in self.root.instructions:
-            if node.type == "init node":
-                semantic_check, _ = node.check_semantics(variables_dict)
-                if semantic_check != 0:
-                    return 1
-            elif isinstance(node, Instruction):
-                semantic_check, _ = node.check_semantics(variables_dict)
-                if semantic_check != 0:
-                    return 1
-        return 0
+        scope = Scope()
+        self.root.check_semantics(scope)
+        return scope.errors
 
-    def create_llvm_output(self, filename):
-        output_lines = []
-        ProgramMemory.header_lines.append(f'@int = constant [ 3 x i8] c"%d\\00"')
-        ProgramMemory.header_lines.append(f'@double = constant [ 4 x i8] c"%lf\\00"')
-        ProgramMemory.header_lines.append(f'@True = constant [5 x i8 ] c"True\\00"')
-        ProgramMemory.header_lines.append(f'@False = constant [6 x i8 ] c"False\\00"')
-        ProgramMemory.header_lines.append(f'@strps = constant [4 x i8] c"%s\\0A\\00"')
-        ProgramMemory.header_lines.append(f'@strs = constant [5 x i8] c"%10s\\00"')
-        ProgramMemory.header_lines.append(f"")
-        ProgramMemory.header_lines.append(f"declare i32 @printf(i8*, ...)")
-        ProgramMemory.header_lines.append(f"declare i32 @scanf(i8*, ...)")
-        ProgramMemory.header_lines.append(
-            f"declare void @llvm.memcpy.p0i8.p0i8.i64(i8* noalias nocapture writeonly, i8* noalias nocapture readonly, i64, i1 immarg)"
+    def create_llvm_ir(self):
+        """Return the LLVM IR; the program must have passed the semantic checks."""
+        ProgramMemory.reset()
+        main_lines = []
+        self.root.write_code(main_lines)
+        return "\n".join(
+            [LLVM_RUNTIME]
+            + ProgramMemory.global_lines
+            + [""]
+            + ProgramMemory.function_lines
+            + ["define i32 @main() {"]
+            + main_lines
+            + ["ret i32 0", "}", ""]
         )
-        ProgramMemory.header_lines.append(f"declare i64 @strlen(i8*)")
-        ProgramMemory.header_lines.append(f"declare i8* @strcpy(i8*, i8*)")
-        ProgramMemory.header_lines.append(f"declare i8* @strcat(i8*, i8*)")
-        ProgramMemory.header_lines.append(f"")
-        ProgramMemory.global_var = True
-        output_lines.append(
-            f"define dso_local i32 @main() #0 {{"
-        )  # TODO do we really need dso_local param?
-        if self.root == None:
-            output_lines.append(f"ret i32 0")
-            output_lines.append(f"}}")
-            join_and_write_to_file_ll(filename, output_lines)
-            return
-        self.root.write_code(output_lines)
-
-        output_lines.append(f"ret i32 0")
-        output_lines.append(f"}}")
-        join_and_write_to_file_ll(filename, output_lines)
-        return
-
-
-def join_and_write_to_file_ll(filename, main_lines):
-    ProgramMemory.header_lines.append(f"")
-    header = "\n".join(ProgramMemory.header_lines)
-    functions = "\n".join(ProgramMemory.function_lines)
-    main = "\n".join(main_lines)
-    data = header + "\n" + functions + "\n" + main
-    with open(filename + ".ll", "w") as file:
-        file.write(data)

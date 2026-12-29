@@ -1,18 +1,14 @@
-from .common import Instruction, Types, ProgramMemory
+from .common import CompileError, Instruction, ProgramMemory, Types, write_conversion
+
+NUMERIC_TYPES = (Types.Int, Types.Float)
 
 
 class BinOp(Instruction):
+    # Bools are compared as unsigned, because a signed i1 "true" is -1.
     comparison_llvm_operators = {
-        ("==", "i"): "eq",
-        ("==", "f"): "oeq",
-        ("<", "i"): "slt",
-        ("<", "f"): "ult",
-        (">", "i"): "sgt",
-        (">", "f"): "ugt",
-        ("<=", "i"): "sle",
-        ("<=", "f"): "ule",
-        (">=", "i"): "sge",
-        (">=", "f"): "uge",
+        Types.Int: {"==": "eq", "<": "slt", ">": "sgt", "<=": "sle", ">=": "sge"},
+        Types.Bool: {"==": "eq", "<": "ult", ">": "ugt", "<=": "ule", ">=": "uge"},
+        Types.Float: {"==": "oeq", "<": "olt", ">": "ogt", "<=": "ole", ">=": "oge"},
     }
 
     math_llvm_operators = {"+": "add", "-": "sub", "*": "mul", "/": "div"}
@@ -22,292 +18,107 @@ class BinOp(Instruction):
         self.type = "binop"
         self.op = op
 
-    def check_semantics(self, variables_dict):
-        left_semantic_check, left_type = self.left.check_semantics(variables_dict)
-        if left_semantic_check != 0:
-            return (1, "")
-        right_semantic_check, right_type = self.right.check_semantics(variables_dict)
-        if right_semantic_check != 0:
-            return (1, "")
-        match self.op:
-            case "+" | "-" | "*" | "/":
-                return self.__handle_arithmetic_operator(self.op, left_type, right_type)
-            case "or" | "and" | "xor":
-                return self.__handle_logical_operator(self.op, left_type, right_type)
-            case "==" | ">" | "<" | "<=" | ">=":
-                return self.__handle_comparison_operator(self.op, left_type, right_type)
-
-    def __handle_comparison_operator(self, operation_name, left_type, right_type):
-        if left_type in [Types.String]:
-            print(
-                f"ERROR: {left_type.value} on the left side of {operation_name} is not allowed (line: {self.line_no})"
-            )
-            return (1, "")
-        if right_type in [Types.String]:
-            print(
-                f"ERROR: {right_type.value} on the right side of {operation_name} is not allowed (line: {self.line_no})"
-            )
-            return (1, "")
-        if left_type != right_type:
-            print(
-                f"ERROR: You can only compare values of the same type (line: {self.line_no})"
-            )
-            return (1, "")
-        return (0, Types.Bool)
-
-    def __handle_arithmetic_operator(self, operation_name, left_type, right_type):
-        if left_type == right_type == Types.String:
-            return (0, Types.String)
-        if left_type in [Types.Bool, Types.String]:
-            print(
-                f"ERROR: {left_type.value} on the left side of {operation_name} is not allowed (line: {self.line_no})"
-            )
-            return (1, "")
-        if right_type in [Types.Bool, Types.String]:
-            print(
-                f"ERROR: {right_type.value} on the right side of {operation_name} is not allowed (line: {self.line_no})"
-            )
-            return (1, "")
-        if left_type == right_type == Types.Int:
-            return (0, Types.Int)
-        return (0, Types.Float)
-
-    def __handle_logical_operator(self, operation_name, left_type, right_type):
-        if left_type in [Types.Float, Types.Int, Types.String]:
-            print(
-                f"ERROR: {left_type.value} on the left side of {operation_name} is not allowed (line: {self.line_no})"
-            )
-            return (1, "")
-        if right_type in [Types.Float, Types.Int, Types.String]:
-            print(
-                f"ERROR: {right_type.value} on the right side of {operation_name} is not allowed (line: {self.line_no})"
-            )
-            return (1, "")
-        return (0, Types.Bool)
-
     def __str__(self, indent_level=0):
         return super().__str__(indent_level, f"({self.op})")
 
-    def __write_code_arithmetic_operation(self, output_lines: list):
-        left_type, left_mem_id, left_val = self.left.write_code(output_lines)
-        right_type, right_mem_id, right_val = self.right.write_code(output_lines)
-        if left_type == right_type == Types.String and self.op == "+":
-            l = left_val + right_val + 1
-            output_lines.append(f"%{ProgramMemory.mem_counter} = alloca [{l} x i8]")
-            mem_str = ProgramMemory.mem_counter
-            ProgramMemory.mem_counter += 1
-            output_lines.append(f"%{ProgramMemory.mem_counter} = alloca i8*")
-            mem_ptrstr = ProgramMemory.mem_counter
-            ProgramMemory.mem_counter += 1
-            output_lines.append(
-                f"%{ProgramMemory.mem_counter} = getelementptr inbounds [{l} x i8], [{l} x i8]* %{mem_str}, i64 0, i64 0"
+    def check_semantics(self, scope):
+        left_type = self.left.check_semantics(scope)
+        right_type = self.right.check_semantics(scope)
+        if self.op in ("and", "or", "xor"):
+            self.__check_operands(left_type, right_type, (Types.Bool,))
+            return Types.Bool
+        if self.op in self.math_llvm_operators:
+            if self.op == "+" and left_type is right_type is Types.String:
+                return Types.String
+            self.__check_operands(left_type, right_type, NUMERIC_TYPES)
+            return Types.Int if left_type is right_type is Types.Int else Types.Float
+        self.__check_operands(left_type, right_type, (*NUMERIC_TYPES, Types.Bool))
+        if left_type is not right_type:
+            raise CompileError(
+                self.line_no,
+                "You can only compare values of the same type, "
+                f"not {left_type.value} and {right_type.value}",
             )
-            output_lines.append(
-                f"store i8* %{ProgramMemory.mem_counter - 1}, i8** %{mem_ptrstr}"
-            )
-            ProgramMemory.mem_counter += 1
-            output_lines.append(
-                f"%{ProgramMemory.increment_and_read_mem()} = load i8*, i8** %{mem_ptrstr}"
-            )
-            output_lines.append(  # Not sure if % should be before left_mem_id
-                f"%{ProgramMemory.mem_counter} = call i8* @strcpy(i8* %{ProgramMemory.mem_counter - 1}, i8* %{left_mem_id})"
-            )
-            ProgramMemory.mem_counter += 1
-            output_lines.append(  # Not sure if % should be before right_mem_id
-                f"%{ProgramMemory.mem_counter} = call i8* @strcat(i8* %{ProgramMemory.mem_counter - 2}, i8* %{right_mem_id})"
-            )
-            ProgramMemory.mem_counter += 1
-            return Types.String, ProgramMemory.mem_counter - 3, l - 1
+        return Types.Bool
 
-        if left_type != right_type:
-            return_type = Types.Float
-            if left_type is Types.Int:
-                if left_val != "":
-                    output_lines.append(
-                        f"%{ProgramMemory.mem_counter} = sitofp i32 {left_val} to double"
-                    )
-                else:
-                    output_lines.append(
-                        f"%{ProgramMemory.mem_counter} = sitofp i32 %{left_mem_id} to double"
-                    )
-                left_val = ""
-                left_mem_id = ProgramMemory.increment_and_read_mem()
-            else:
-                if right_val != "":
-                    output_lines.append(
-                        f"%{ProgramMemory.mem_counter} = sitofp i32 {right_val} to double"
-                    )
-                else:
-                    output_lines.append(
-                        f"%{ProgramMemory.mem_counter} = sitofp i32 %{right_mem_id} to double"
-                    )
-                right_val = ""
-                right_mem_id = ProgramMemory.increment_and_read_mem()
-        else:
-            return_type = left_type
-
-        if left_type is Types.Int and right_type is Types.Int:
-            result_type = "i32"
-            prefix = ""
-        else:
-            result_type = "double"
-            prefix = "f"
-        if result_type == "i32" and self.op == "/":
-            prefix = "u"
-
-        operation = self.math_llvm_operators[self.op]
-
-        if left_val != "" and right_val != "":
-            output_lines.append(
-                f"%{ProgramMemory.mem_counter} = {prefix}{operation} {result_type} {left_val}, {right_val}"
-            )
-        elif left_val != "":
-            output_lines.append(
-                f"%{ProgramMemory.mem_counter} = {prefix}{operation} {result_type} {left_val}, %{right_mem_id}"
-            )
-        elif right_val != "":
-            output_lines.append(
-                f"%{ProgramMemory.mem_counter} = {prefix}{operation} {result_type} %{left_mem_id}, {right_val}"
-            )
-        else:
-            output_lines.append(
-                f"%{ProgramMemory.mem_counter} = {prefix}{operation} {result_type} %{left_mem_id}, %{right_mem_id}"
-            )
-        return return_type, ProgramMemory.increment_and_read_mem(), ""
-
-    def __write_code_logical_operators(self, output_lines: list):
-        if self.op in ["and", "or"]:
-            first_case_label = ProgramMemory.increment_and_read_label()
-            second_case_label = ProgramMemory.increment_and_read_label()
-            end_label = ProgramMemory.increment_and_read_label()
-            label_go_to_end = ProgramMemory.increment_and_read_label()
-            self.write_llvm_goto_label(output_lines, first_case_label)
-            self.write_llvm_label(output_lines, first_case_label)
-            if self.op == "and":
-                if left_val != "":
-                    self.write_llvm_if(
-                        output_lines, left_val, second_case_label, end_label
-                    )
-                else:
-                    self.write_llvm_if(
-                        output_lines,
-                        f"%{left_mem_id}",
-                        second_case_label,
-                        end_label,
-                    )
-                self.write_llvm_label(output_lines, second_case_label)
-                _, right_mem_id, right_val = self.right.write_code(output_lines)
-                self.write_llvm_goto_label(output_lines, label_go_to_end)
-                self.write_llvm_label(output_lines, label_go_to_end)
-                self.write_llvm_goto_label(output_lines, end_label)
-                self.write_llvm_label(output_lines, end_label)
-                if right_val != "":
-                    output_lines.append(
-                        f"%{ProgramMemory.mem_counter} = phi i1[0, %l{first_case_label}],[{right_val},%l{label_go_to_end}]"
-                    )
-                output_lines.append(
-                    f"%{ProgramMemory.mem_counter} = phi i1[0, %l{first_case_label}],[%{right_mem_id},%l{label_go_to_end}]"
+    def __check_operands(self, left_type, right_type, allowed_types):
+        for side, operand_type in (("left", left_type), ("right", right_type)):
+            if operand_type not in allowed_types:
+                raise CompileError(
+                    self.line_no,
+                    f"{operand_type.value} on the {side} side of '{self.op}' is not allowed",
                 )
-            if self.op == "or":
-                if left_val != "":
-                    self.write_llvm_if(
-                        output_lines, left_val, end_label, second_case_label
-                    )
-                else:
-                    self.write_llvm_if(
-                        output_lines,
-                        f"%{left_mem_id}",
-                        end_label,
-                        second_case_label,
-                    )
-                self.write_llvm_label(output_lines, second_case_label)
-                _, right_mem_id, right_val = self.right.write_code(output_lines)
-                self.write_llvm_goto_label(output_lines, label_go_to_end)
-                self.write_llvm_label(output_lines, label_go_to_end)
-                self.write_llvm_goto_label(output_lines, end_label)
-                self.write_llvm_label(output_lines, end_label)
-                if right_val != "":
-                    output_lines.append(
-                        f"%{ProgramMemory.increment_and_read_mem()} = phi i1[1, %l{first_case_label}],[{right_val},%l{label_go_to_end}]"
-                    )
-                else:
-                    output_lines.append(
-                        f"%{ProgramMemory.increment_and_read_mem()} = phi i1[1, %l{first_case_label}],[%{right_mem_id},%l{label_go_to_end}]"
-                    )
-            return Types.Bool, ProgramMemory.mem_counter - 1, ""
-        if self.op == "xor":
-            _, left_mem_id, left_val = self.left.write_code(output_lines)
-            _, right_mem_id, right_val = self.right.write_code(output_lines)
-            xor_operation = (
-                f"%{ProgramMemory.increment_and_read_mem()}"
-                + " = xor i1 {left_val}, {right_val}"
-            )
-            if left_val != "" and right_val != "":
-                output_lines.append(
-                    xor_operation.format(left_val=left_val, right_val=right_val)
-                )
-            elif left_val != "":
-                output_lines.append(
-                    xor_operation.format(
-                        left_val=left_val, right_val=f"%{right_mem_id}"
-                    )
-                )
-            elif right_val != "":
-                output_lines.append(
-                    xor_operation.format(
-                        left_val=f"%{left_mem_id}", right_val=right_val
-                    )
-                )
-            else:
-                output_lines.append(
-                    xor_operation.format(
-                        left_val=f"%{left_mem_id}", right_val=f"%{right_mem_id}"
-                    )
-                )
-            return Types.Bool, ProgramMemory.mem_counter - 1, ""
-
-    def __write_code_comparison_operators(self, output_lines: list):
-        left_type, left_mem_id, left_val = self.left.write_code(output_lines)
-        _, right_mem_id, right_val = self.right.write_code(output_lines)
-        if left_type == Types.Bool:
-            args_type = "i1"
-            prefix = "i"
-        elif left_type == Types.Float:
-            args_type = "double"
-            prefix = "f"
-        elif left_type == Types.Int:
-            args_type = "i32"
-            prefix = "i"
-        operation = self.comparison_llvm_operators[(self.op, prefix)]
-        cmp_operation = (
-            f"%{ProgramMemory.increment_and_read_mem()} = {prefix}cmp {operation} {args_type} "
-            + "{left_val} , {right_val}"
-        )
-        if right_val != "" and left_val != "":
-            output_lines.append(
-                cmp_operation.format(left_val=left_val, right_val=right_val)
-            )
-        elif right_val != "":
-            output_lines.append(
-                cmp_operation.format(left_val=f"%{left_mem_id}", right_val=right_val)
-            )
-        elif left_val != "":
-            output_lines.append(
-                cmp_operation.format(left_val=left_val, right_val=f"%{right_mem_id}")
-            )
-        else:
-            cmp_operation.format(
-                left_val=f"%{left_mem_id}", right_val=f"%{right_mem_id}"
-            )
-        return Types.Bool, ProgramMemory.mem_counter - 1, ""
 
     def write_code(self, output_lines: list):
-        if self.op in ["+", "-", "*", "/"]:
-            return self.__write_code_arithmetic_operation(output_lines)
-        if self.op in ["and", "or", "xor"]:
-            return self.__write_code_logical_operators(output_lines)
-        if self.op in ["==", ">", ">=", "<", "<="]:
-            return self.__write_code_comparison_operators(output_lines)
+        if self.op in ("and", "or"):
+            return self.__write_code_short_circuit(output_lines)
+        left_type, left = self.left.write_code(output_lines)
+        right_type, right = self.right.write_code(output_lines)
+        if self.op in self.math_llvm_operators:
+            return self.__write_code_arithmetic_operation(
+                output_lines, left_type, left, right_type, right
+            )
+        register = ProgramMemory.new_register()
+        if self.op == "xor":
+            output_lines.append(f"{register} = xor i1 {left}, {right}")
+        else:
+            instruction = "fcmp" if left_type is Types.Float else "icmp"
+            operation = self.comparison_llvm_operators[left_type][self.op]
+            output_lines.append(
+                f"{register} = {instruction} {operation} {left_type.llvm} {left}, {right}"
+            )
+        return Types.Bool, register
+
+    def __write_code_arithmetic_operation(
+        self, output_lines, left_type, left, right_type, right
+    ):
+        result_type = left_type
+        if left_type is not right_type:
+            result_type = Types.Float
+            left = write_conversion(output_lines, left_type, result_type, left)
+            right = write_conversion(output_lines, right_type, result_type, right)
+        register = ProgramMemory.new_register()
+        if result_type is Types.String:
+            code = f"call i8* @rt.concat(i8* {left}, i8* {right})"
+        elif result_type is Types.Int and self.op == "/":
+            code = f"call i32 @rt.divide(i32 {left}, i32 {right})"
+        else:
+            prefix = "f" if result_type is Types.Float else ""
+            operation = prefix + self.math_llvm_operators[self.op]
+            code = f"{operation} {result_type.llvm} {left}, {right}"
+        output_lines.append(f"{register} = {code}")
+        return result_type, register
+
+    def __write_code_short_circuit(self, output_lines: list):
+        left_label = ProgramMemory.new_label()
+        right_label = ProgramMemory.new_label()
+        right_end_label = ProgramMemory.new_label()
+        end_label = ProgramMemory.new_label()
+
+        # Operands may contain labels of their own. phi needs the block each value
+        # comes from, so both operands end in a block whose label we know.
+        _, left = self.left.write_code(output_lines)
+        self.write_llvm_goto_label(output_lines, left_label)
+        self.write_llvm_label(output_lines, left_label)
+        if self.op == "and":
+            self.write_llvm_if(output_lines, left, right_label, end_label)
+        else:
+            self.write_llvm_if(output_lines, left, end_label, right_label)
+
+        self.write_llvm_label(output_lines, right_label)
+        _, right = self.right.write_code(output_lines)
+        self.write_llvm_goto_label(output_lines, right_end_label)
+        self.write_llvm_label(output_lines, right_end_label)
+        self.write_llvm_goto_label(output_lines, end_label)
+
+        self.write_llvm_label(output_lines, end_label)
+        register = ProgramMemory.new_register()
+        short_circuit_value = 0 if self.op == "and" else 1
+        output_lines.append(
+            f"{register} = phi i1 [{short_circuit_value}, %{left_label}], "
+            f"[{right}, %{right_end_label}]"
+        )
+        return Types.Bool, register
 
 
 class UnOp(Instruction):
@@ -319,30 +130,28 @@ class UnOp(Instruction):
     def __str__(self, indent_level=0):
         return super().__str__(indent_level, f"({self.op})")
 
-    def check_semantics(self, variables_dict):
-        left_semantic_check, left_type = self.left.check_semantics(variables_dict)
-        if left_semantic_check != 0:
-            return (1, "")
-        if left_type != Types.Bool:
-            print(
-                "ERROR: Negation is only allowed for bool type (line: {self.line_no})"
+    def check_semantics(self, scope):
+        operand_type = self.left.check_semantics(scope)
+        allowed_types = (Types.Bool,) if self.op == "!" else NUMERIC_TYPES
+        if operand_type not in allowed_types:
+            raise CompileError(
+                self.line_no, f"'{self.op}' is not allowed for {operand_type.value}"
             )
-            return (1, "")
-        else:
-            return (0, Types.Bool)
+        return operand_type
 
     def write_code(self, output_lines: list):
-        _, mem_id, val = self.left.write_code(output_lines)
-        if val != "":
-            output_lines.append(
-                f"%{ProgramMemory.increment_and_read_mem()} = xor i1 {val}, 1"
-            )
+        operand_type, operand = self.left.write_code(output_lines)
+        if self.op == "+":
+            return operand_type, operand
+        register = ProgramMemory.new_register()
+        if self.op == "!":
+            code = f"xor i1 {operand}, 1"
+        elif operand_type is Types.Float:
+            code = f"fneg double {operand}"
         else:
-            output_lines.append(
-                f"%{ProgramMemory.increment_and_read_mem()} = xor i1 %{mem_id}, 1"
-            )
-
-        return Types.Bool, ProgramMemory.mem_counter - 1, ""
+            code = f"sub i32 0, {operand}"
+        output_lines.append(f"{register} = {code}")
+        return operand_type, register
 
 
 class Length(Instruction):
@@ -350,28 +159,18 @@ class Length(Instruction):
         super().__init__(line_no, value)
         self.type = "length"
 
-    def check_semantics(self, variables_dict):
-        if not self.left.name in variables_dict:
-            print(f"ERROR: Undeclared variable (line: {self.line_no}) ")
-            return (1, "")
-        id_type = variables_dict[self.left.name]
-        if id_type != Types.String:
-            print(
-                f"ERROR: Function length accepts only string type variables (line: {self.line_no}) "
+    def check_semantics(self, scope):
+        value_type = self.left.check_semantics(scope)
+        if value_type is not Types.String:
+            raise CompileError(
+                self.line_no, f"length accepts only strings, not {value_type.value}"
             )
-            return (1, "")
-        return (0, Types.Int)
-
-    def __str__(self, indent_level=0):
-        return super().__str__(indent_level, f"({self.type})")
+        return Types.Int
 
     def write_code(self, output_lines):
-        _, var_mem_id, _ = self.left.write_code(output_lines)
-        output_lines.append(
-            f"%{ProgramMemory.increment_and_read_mem()} = call i64 @strlen(i8* %{var_mem_id})"
-        )
-        output_lines.append(
-            f"%{ProgramMemory.increment_and_read_mem()} = trunc i64 %{ProgramMemory.mem_counter - 1} to i32"
-        )
-
-        return Types.Int, ProgramMemory.mem_counter - 1, ""
+        _, value = self.left.write_code(output_lines)
+        length = ProgramMemory.new_register()
+        output_lines.append(f"{length} = call i64 @strlen(i8* {value})")
+        result = ProgramMemory.new_register()
+        output_lines.append(f"{result} = trunc i64 {length} to i32")
+        return Types.Int, result
