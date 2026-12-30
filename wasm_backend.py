@@ -6,7 +6,7 @@ A string is an i32 address of zero-terminated UTF-8 bytes in memory.
 
 The imported functions are implemented in wasm/runtime.js.
 """
-from nodes import Types
+from nodes import HELPERS_END, HELPERS_START, Types
 
 WASM_TYPES = {
     Types.Int: "i32",
@@ -98,6 +98,10 @@ RUNTIME = """\
 """
 
 
+def mark_helpers(code):
+    return [f"  ;; {HELPERS_START}", code + f"  ;; {HELPERS_END}"]
+
+
 def create_wat(root):
     """Return a WAT module; the program must have passed the semantic checks."""
     return WasmGenerator().create_module(root)
@@ -122,13 +126,14 @@ class WasmGenerator:
         return "\n".join(
             [
                 "(module",
-                IMPORTS,
+                *mark_helpers(IMPORTS),
                 f'  (memory (export "memory") {pages} {MAX_PAGES})',
                 *self.data_lines,
                 f"  (global $rt.heap (mut i32) (i32.const {self.data_end}))",
                 *self.global_lines,
                 "",
-                RUNTIME,
+                *mark_helpers(RUNTIME),
+                "",
                 *self.function_lines,
                 '  (func (export "main")',
                 *self.lines,

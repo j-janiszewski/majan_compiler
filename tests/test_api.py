@@ -15,6 +15,27 @@ class CompileSource(unittest.TestCase):
         self.assertIn("(module", result.wat)
         self.assertTrue(result.ast)
 
+    def test_marked_helper_code_is_the_same_for_every_program(self):
+        import re
+
+        helpers = re.compile(r"; --- Helper code.*?--- End of helper code ---", re.DOTALL)
+        small = self.compile_source("")
+        large = self.compile_source(
+            """float a; string s; function int f(int x) { return x / 2; }
+            read(a); s = "x" + "y"; write(s); write(f(5));"""
+        )
+        for field, parts in (("llvm_ir", 1), ("wat", 2)):
+            with self.subTest(field):
+                found = helpers.findall(getattr(small, field))
+                self.assertEqual(len(found), parts)
+                self.assertEqual(found, helpers.findall(getattr(large, field)))
+                # Nothing generated for the program itself may be hidden.
+                self.assertNotIn("main", "".join(found))
+                rest = helpers.sub("", getattr(large, field))
+                self.assertIn("fn.f", rest)
+                self.assertNotIn("rt.concat(i8* %a", rest)
+                self.assertNotIn("func $rt.", rest)
+
     def test_errors_have_line_numbers(self):
         for source, line in (("int a;\na = ;", 2), ("int a;\n\nb = 1;", 3)):
             with self.subTest(source):

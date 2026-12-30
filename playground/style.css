@@ -249,6 +249,16 @@ label { color: var(--muted); font-size: 0.875rem; }
 .panel { flex: 1; height: 0; min-height: 18rem; padding: 0.5rem 0.75rem; overflow: auto; }
 #output { white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.panel summary {
+  width: fit-content;
+  padding: 0 0.25rem;
+  color: var(--stage);
+  font: 0.875rem/1.5rem system-ui, sans-serif;
+  cursor: pointer;
+}
+.panel summary:hover { text-decoration: underline; }
+.panel details[open] { margin-bottom: 1.5rem; }
+
 .placeholder { color: var(--muted); font-family: system-ui, sans-serif; white-space: pre-wrap; }
 .stale .panel { opacity: 0.6; }
 

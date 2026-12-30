@@ -156,6 +156,36 @@ function setPanel(id, text, placeholder = "") {
   panel.classList.toggle("placeholder", !text);
 }
 
+// Written by the compiler; see HELPERS_START in nodes/common.py.
+const HELPER_CODE = /^ *;+ --- Helper code.*\n([^]*?)^ *;+ --- End of helper code ---\n/gm;
+
+const openHelpers = new Set(); // parts the visitor has opened, kept between runs
+
+/** Show generated code with its helper parts folded. */
+function setCodePanel(id, code, placeholder) {
+  setPanel(id, code, placeholder);
+  if (!code) return;
+
+  const parts = [];
+  let position = 0;
+  for (const match of code.matchAll(HELPER_CODE)) {
+    const helpers = match[1].trimEnd();
+    const summary = document.createElement("summary");
+    summary.textContent = `Helper code, the same for every program (${helpers.split("\n").length} lines)`;
+    const details = document.createElement("details");
+    const key = `${id} ${parts.length}`;
+    details.open = openHelpers.has(key);
+    details.addEventListener("toggle", () => {
+      if (details.open) openHelpers.add(key);
+      else openHelpers.delete(key);
+    });
+    details.append(summary, helpers);
+    parts.push(code.slice(position, match.index), details);
+    position = match.index + match[0].length;
+  }
+  $(id).replaceChildren(...parts, code.slice(position));
+}
+
 function setAllPlaceholders(text) {
   for (const id of Object.keys(PLACEHOLDERS)) setPanel(id, "", text ?? PLACEHOLDERS[id]);
 }
@@ -289,7 +319,7 @@ const errorCount = ({ length }) => `Not compiled: ${length} ${length === 1 ? "er
 /** Show everything the compiler returned: its three stages and the errors. */
 function showStages({ ast, llvm, wat, errors }) {
   for (const [stage, text] of Object.entries({ ast, llvm, wat })) {
-    setPanel(`panel-${stage}`, text, "Not generated, because the program has errors. They are listed under Output.");
+    setCodePanel(`panel-${stage}`, text, "Not generated, because the program has errors. They are listed under Output.");
     $(`tab-${stage}`).classList.toggle("missing", !text);
   }
   if (errors.length > 0) listErrors(errors);

@@ -184,6 +184,10 @@ class Instructions(Node):
             node.write_code(output_lines)
 
 
+# Comments around helper code in LLVM IR and WAT; the playground folds what is between them.
+HELPERS_START = "--- Helper code, the same for every program ---"
+HELPERS_END = "--- End of helper code ---"
+
 # Constants and helper functions used by the generated code.
 LLVM_RUNTIME = r"""@.empty = private constant [1 x i8] c"\00"
 @.true = private constant [5 x i8] c"True\00"
@@ -276,7 +280,7 @@ class AST:
         main_lines = []
         self.root.write_code(main_lines)
         return "\n".join(
-            [LLVM_RUNTIME]
+            [f"; {HELPERS_START}", LLVM_RUNTIME + f"; {HELPERS_END}", ""]
             + ProgramMemory.global_lines
             + [""]
             + ProgramMemory.function_lines
