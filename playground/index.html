@@ -12,13 +12,28 @@
 </head>
 <body>
   <header>
-    <h1>MAJAN</h1>
-    <p>A small programming language with its own compiler, running in your browser.</p>
+    <h1><svg class="logo" viewBox="0 0 16 16" aria-hidden="true"><rect width="16" height="16" rx="3"/><path d="M3.5 12V4L8 9l4.5-5v8"/></svg>MAJAN</h1>
+    <p>A programming language we designed and its compiler, running entirely in your browser.</p>
     <nav>
       <a href="manual.html">Language manual</a>
       <a href="https://github.com/j-janiszewski/majan_compiler">Source code</a>
     </nav>
   </header>
+
+  <div class="pipeline">
+    <button type="button" class="stage" id="stage-source"><strong>Source</strong> <span>your program</span></button>
+    <svg class="arrow" viewBox="0 0 40 20" aria-hidden="true"><path d="M2 10H36M30 5l6 5-6 5"/></svg>
+    <div class="stages" role="tablist" aria-label="Compiler stages">
+      <button type="button" class="stage" role="tab" id="tab-ast" aria-controls="panel-ast" aria-selected="false" tabindex="-1"><strong>AST</strong> <span>its structure</span></button>
+      <svg class="fork" viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true"><path d="M2 50H16V22H38M16 50V78H38"/></svg>
+      <button type="button" class="stage" role="tab" id="tab-llvm" aria-controls="panel-llvm" aria-selected="false" tabindex="-1"><strong>LLVM IR</strong> <span>for native programs</span></button>
+      <svg class="arrow to-native" viewBox="0 0 40 20" aria-hidden="true"><path d="M2 10H36M30 5l6 5-6 5"/></svg>
+      <p class="native">clang, on your computer</p>
+      <button type="button" class="stage" role="tab" id="tab-wat" aria-controls="panel-wat" aria-selected="false" tabindex="-1"><strong>WebAssembly</strong> <span>for browsers</span></button>
+      <svg class="arrow to-output" viewBox="0 0 40 20" aria-hidden="true"><path d="M2 10H36M30 5l6 5-6 5"/></svg>
+      <button type="button" class="stage" role="tab" id="tab-output" aria-controls="panel-output" aria-selected="true"><strong>Output</strong> <span>what it prints</span></button>
+    </div>
+  </div>
 
   <main>
     <section class="program" aria-label="Program">
@@ -44,12 +59,7 @@
     </section>
 
     <section class="results" aria-label="Results">
-      <div class="toolbar" role="tablist" aria-label="Results">
-        <button type="button" role="tab" id="tab-output" aria-controls="panel-output" aria-selected="true">Output</button>
-        <button type="button" role="tab" id="tab-ast" aria-controls="panel-ast" aria-selected="false" tabindex="-1">AST</button>
-        <button type="button" role="tab" id="tab-llvm" aria-controls="panel-llvm" aria-selected="false" tabindex="-1">LLVM IR</button>
-        <button type="button" role="tab" id="tab-wat" aria-controls="panel-wat" aria-selected="false" tabindex="-1">WAT</button>
-      </div>
+      <p class="toolbar" id="explanation"></p>
       <div class="panel" role="tabpanel" id="panel-output" aria-labelledby="tab-output" tabindex="0">
         <ul id="errors" hidden></ul>
         <pre id="output"></pre>
@@ -58,7 +68,6 @@
       <pre class="panel" role="tabpanel" id="panel-llvm" aria-labelledby="tab-llvm" tabindex="0" hidden></pre>
       <pre class="panel" role="tabpanel" id="panel-wat" aria-labelledby="tab-wat" tabindex="0" hidden></pre>
       <p id="status" role="status"></p>
-      <p class="note">The output comes from the WebAssembly version of your program (WAT). The LLVM IR is what the compiler generates for native programs; it is not run here.</p>
     </section>
   </main>
 

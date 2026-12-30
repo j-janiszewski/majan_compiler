@@ -12,6 +12,7 @@ const status = $("status");
 const output = $("output");
 const errorList = $("errors");
 const results = document.querySelector(".results");
+const outputTab = $("tab-output");
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 
 // Editor
@@ -83,20 +84,42 @@ source.addEventListener("keydown", (event) => {
   tabLeavesEditor = event.key === "Escape";
 });
 
-// Tabs
+// Compiler stages, shown as tabs
+
+const EXPLANATIONS = {
+  "tab-ast": "The parser turns the text into a tree, and the compiler checks it for mistakes.",
+  "tab-llvm": "Code for native programs. clang turns it into machine code; this page does not run it.",
+  "tab-wat": "Code for browsers, written as text (WAT). This is the version that runs here.",
+  "tab-output": "Printed by the WebAssembly version, not by the LLVM IR.",
+};
+
+const ERRORS_EXPLANATION = "The compiler found mistakes, so nothing ran. Click one to go to its line.";
+
+function renderExplanation() {
+  const { stage } = results.dataset;
+  const showsErrors = stage === outputTab.id && !errorList.hidden;
+  $("explanation").textContent = showsErrors ? ERRORS_EXPLANATION : EXPLANATIONS[stage];
+}
+
+$("stage-source").addEventListener("click", () => source.focus());
 
 function selectTab(selected) {
+  results.dataset.stage = selected.id;
+  renderExplanation();
   for (const tab of tabs) {
     const isSelected = tab === selected;
     tab.setAttribute("aria-selected", isSelected);
     tab.tabIndex = isSelected ? 0 : -1;
     $(tab.getAttribute("aria-controls")).hidden = !isSelected;
   }
-  if (selected === tabs[0]) selected.classList.remove("unseen");
+  if (selected === outputTab) selected.classList.remove("unseen");
 }
 
 for (const [index, tab] of tabs.entries()) {
-  tab.addEventListener("click", () => selectTab(tab));
+  tab.addEventListener("click", () => {
+    selectTab(tab);
+    showResultsOnPhone();
+  });
   tab.addEventListener("keydown", (event) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (!step) return;
@@ -108,6 +131,11 @@ for (const [index, tab] of tabs.entries()) {
 
 // Results
 
+/** On narrow screens the results are below the editor, usually out of sight. */
+function showResultsOnPhone() {
+  if (matchMedia("(max-width: 50rem)").matches) results.scrollIntoView();
+}
+
 const PLACEHOLDERS = {
   "panel-ast": "Press Run to see the syntax tree.",
   "panel-llvm": "Press Run to see the LLVM IR.",
@@ -115,10 +143,11 @@ const PLACEHOLDERS = {
   output: "Press Run to see what the program prints.",
 };
 const FIRST_STATUS = "The first run downloads the compiler (about 6 MB).";
-const STALE_STATUS = "The program has changed since this run. Press Run to update the results.";
+const READY_MADE_STATUS = "Prepared in advance. Press Run to compile it yourself in the browser.";
+const STALE_STATUS = "The program has changed. Press Run to update the results.";
 
 let resultStatus = { text: "", isError: false };
-let shownRun = null; // {source, input} that the results belong to, once it has ended
+let shownRun = null; // {source, input} that the shown results belong to
 
 /** Show text in a panel, or a placeholder when there is no text. */
 function setPanel(id, text, placeholder = "") {
@@ -148,9 +177,11 @@ function clearResults() {
   errorList.replaceChildren();
   errorList.hidden = true;
   output.hidden = false;
+  renderExplanation();
   errorLines = new Set();
   shownRun = null;
-  tabs[0].classList.remove("unseen");
+  outputTab.classList.remove("unseen");
+  for (const tab of tabs) tab.classList.remove("missing");
   setAllPlaceholders();
 }
 
@@ -223,9 +254,7 @@ function startCompiling() {
     setStatus(text);
   }
   compileWorker.postMessage({ id: runId, source: currentRun.source });
-
-  // On narrow screens the results are below the editor, usually out of sight.
-  if (matchMedia("(max-width: 50rem)").matches) results.scrollIntoView();
+  showResultsOnPhone();
 }
 
 function showCompiling() {
@@ -240,21 +269,33 @@ function compilerFailed({ id, message }) {
   compileWorker = null;
   if (id !== runId) return;
   setAllPlaceholders("Not generated, because the compiler did not finish.");
-  selectTab(tabs[0]);
+  selectTab(outputTab);
   setPanel("output", "", message);
   finish(message, true);
 }
 
-function showCompiled({ ast, llvm, wat, wasm, errors }) {
-  const missing = "Not generated, because the program has errors. The Output tab lists them.";
-  setPanel("panel-ast", ast, missing);
-  setPanel("panel-llvm", llvm, missing);
-  setPanel("panel-wat", wat, missing);
-  if (errors.length > 0) showErrors(errors);
-  else startRunning(wasm);
+function showCompiled(result) {
+  showStages(result);
+  if (result.errors.length === 0) {
+    startRunning(result.wasm);
+    return;
+  }
+  selectTab(outputTab);
+  finish(errorCount(result.errors), true);
 }
 
-function showErrors(errors) {
+const errorCount = ({ length }) => `Not compiled: ${length} ${length === 1 ? "error" : "errors"}.`;
+
+/** Show everything the compiler returned: its three stages and the errors. */
+function showStages({ ast, llvm, wat, errors }) {
+  for (const [stage, text] of Object.entries({ ast, llvm, wat })) {
+    setPanel(`panel-${stage}`, text, "Not generated, because the program has errors. They are listed under Output.");
+    $(`tab-${stage}`).classList.toggle("missing", !text);
+  }
+  if (errors.length > 0) listErrors(errors);
+}
+
+function listErrors(errors) {
   errorList.replaceChildren(
     ...errors.map(({ line, message }) => {
       const button = document.createElement("button");
@@ -268,16 +309,23 @@ function showErrors(errors) {
   );
   errorList.hidden = false;
   output.hidden = true;
+  renderExplanation();
   errorLines = new Set(errors.map(({ line }) => line));
   renderEditor();
-  selectTab(tabs[0]);
-  finish(`Not compiled: ${errors.length} ${errors.length === 1 ? "error" : "errors"}.`, true);
+}
+
+/** Results that build.py made for an unchanged example; see precompile() there. */
+function showReadyMade({ source, input, result }) {
+  showStages(result);
+  if (result.output !== null) setPanel("output", result.output);
+  shownRun = { source, input };
+  setStatus(READY_MADE_STATUS);
 }
 
 function showOutput(text) {
   if (output.classList.contains("placeholder")) setPanel("output", text);
   else output.append(text);
-  if ($("panel-output").hidden) tabs[0].classList.add("unseen");
+  if ($("panel-output").hidden) outputTab.classList.add("unseen");
 }
 
 function startRunning(wasm) {
@@ -294,9 +342,9 @@ function startRunning(wasm) {
     }
     if (data.type === "output") showOutput(data.text);
     if (data.type === "done") {
-      const isUnseen = tabs[0].classList.contains("unseen");
+      const isUnseen = outputTab.classList.contains("unseen");
       if (data.error) finish(data.error, true);
-      else finish(isUnseen ? "Finished. The Output tab shows what it printed." : "Finished.");
+      else finish(isUnseen ? "Finished. See what it printed under Output." : "Finished.");
     }
   };
   runWorker.onerror = () => finish("The program could not be started. Try again.", true);
@@ -357,6 +405,8 @@ async function loadExamples() {
   if (!response.ok) throw new Error(`examples.json: HTTP ${response.status}`);
   const examples = await response.json();
   if (linked) examples.unshift(linked);
+  // Keep the original text apart from the visitor's edits.
+  for (const example of examples) example.original = { ...example };
   exampleSelect.replaceChildren(...examples.map(({ title }, index) => new Option(title, index)));
 
   let current = null;
@@ -369,13 +419,19 @@ async function loadExamples() {
     cancelRun();
     clearResults();
     renderEditor();
-    setStatus(compilerReady ? "" : FIRST_STATUS);
+    const { original } = example;
+    if (original.result && original.source === source.value && original.input === input.value) {
+      showReadyMade(original);
+    } else {
+      setStatus(compilerReady ? "" : FIRST_STATUS);
+    }
   };
   exampleSelect.addEventListener("change", () => show(examples[exampleSelect.value]));
   exampleSelect.value = 0; // some browsers restore the old choice after a reload
   show(examples[0]);
 }
 
+selectTab(outputTab);
 clearResults();
 renderEditor();
 try {
