@@ -28,9 +28,16 @@ function highlight(text) {
   });
 }
 
+function usesRead(text) {
+  return [...tokenize(text)].some(
+    ({ text, className }) => className === "token-keyword" && text === "read",
+  );
+}
+
 function renderEditor() {
   // The final new line keeps the last, empty line visible.
   $("highlight").replaceChildren(...highlight(source.value), "\n");
+  $("input-area").hidden = !usesRead(source.value);
   gutter.replaceChildren(
     ...source.value.split("\n").map((_, index) => {
       const line = document.createElement("div");
@@ -62,7 +69,9 @@ let tabLeavesEditor = false;
 source.addEventListener("input", () => {
   errorLines = new Set();
   renderEditor();
+  renderStatus();
 });
+input.addEventListener("input", renderStatus);
 source.addEventListener("scroll", syncScroll);
 source.addEventListener("blur", () => (tabLeavesEditor = false));
 source.addEventListener("keydown", (event) => {
@@ -83,6 +92,7 @@ function selectTab(selected) {
     tab.tabIndex = isSelected ? 0 : -1;
     $(tab.getAttribute("aria-controls")).hidden = !isSelected;
   }
+  if (selected === tabs[0]) selected.classList.remove("unseen");
 }
 
 for (const [index, tab] of tabs.entries()) {
@@ -96,73 +106,152 @@ for (const [index, tab] of tabs.entries()) {
   });
 }
 
+// Results
+
+const PLACEHOLDERS = {
+  "panel-ast": "Press Run to see the syntax tree.",
+  "panel-llvm": "Press Run to see the LLVM IR.",
+  "panel-wat": "Press Run to see the WebAssembly text.",
+  output: "Press Run to see what the program prints.",
+};
+const FIRST_STATUS = "The first run downloads the compiler (about 6 MB).";
+const STALE_STATUS = "The program has changed since this run. Press Run to update the results.";
+
+let resultStatus = { text: "", isError: false };
+let shownRun = null; // {source, input} that the results belong to, once it has ended
+
+/** Show text in a panel, or a placeholder when there is no text. */
+function setPanel(id, text, placeholder = "") {
+  const panel = $(id);
+  panel.textContent = text || placeholder;
+  panel.classList.toggle("placeholder", !text);
+}
+
+function setAllPlaceholders(text) {
+  for (const id of Object.keys(PLACEHOLDERS)) setPanel(id, "", text ?? PLACEHOLDERS[id]);
+}
+
+function setStatus(text, isError = false) {
+  resultStatus = { text, isError };
+  renderStatus();
+}
+
+function renderStatus() {
+  const isStale =
+    shownRun !== null && (shownRun.source !== source.value || shownRun.input !== input.value);
+  results.classList.toggle("stale", isStale);
+  status.textContent = isStale ? STALE_STATUS : resultStatus.text;
+  status.classList.toggle("error", !isStale && resultStatus.isError);
+}
+
+function clearResults() {
+  errorList.replaceChildren();
+  errorList.hidden = true;
+  output.hidden = false;
+  errorLines = new Set();
+  shownRun = null;
+  tabs[0].classList.remove("unseen");
+  setAllPlaceholders();
+}
+
 // Compiling and running
 
 let compileWorker = null; // kept between runs, because Pyodide loads slowly
+let compilerReady = false;
 let runWorker = null; // a new one for each run
 let runTimer = null;
+let runId = 0; // answers with an older id belong to a cancelled run
+let currentRun = null;
 
-function setStatus(text, isError = false) {
-  status.textContent = text;
-  status.classList.toggle("error", isError);
-}
-
-function setButton(state) {
-  runButton.disabled = state === "compiling";
-  runButton.textContent = state === "running" ? "Stop" : "Run";
+/** state: "idle", "loading", "compiling" or "running" */
+function setState(state) {
+  const isBusy = state === "loading" || state === "compiling";
+  // Not `disabled`, which would take the keyboard focus away.
+  runButton.setAttribute("aria-disabled", isBusy);
+  runButton.textContent = { loading: "Loading…", running: "Stop" }[state] ?? "Run";
   runButton.classList.toggle("stop", state === "running");
+  results.classList.toggle("loading", state === "loading");
 }
 
-function finish(text, isError = false) {
+const isBusy = () => runButton.getAttribute("aria-disabled") === "true";
+
+/** Stop whatever is going on, without reporting anything. */
+function cancelRun() {
+  runId += 1;
   clearTimeout(runTimer);
   runWorker?.terminate();
   runWorker = null;
+  setState("idle");
+}
+
+function finish(text, isError = false) {
+  const wasRunning = runWorker !== null;
+  cancelRun();
+  shownRun = currentRun;
+  if (wasRunning && output.classList.contains("placeholder")) setPanel("output", "", "Nothing was printed.");
   setStatus(text, isError);
-  setButton("idle");
 }
 
 function startCompiling() {
-  output.textContent = "";
-  errorList.replaceChildren();
-  errorList.hidden = true;
-  for (const id of ["panel-ast", "panel-llvm", "panel-wat"]) $(id).textContent = "";
-  errorLines = new Set();
+  cancelRun();
+  clearResults();
   renderEditor();
-  setButton("compiling");
-  // On narrow screens the results are below the editor, usually out of sight.
-  if (matchMedia("(max-width: 50rem)").matches) results.scrollIntoView();
+  currentRun = { source: source.value, input: input.value };
 
   if (!compileWorker) {
-    // Said here, because the worker cannot answer before it has downloaded wabt.
-    setStatus("Downloading the compiler (about 6 MB, first run only)…");
+    compilerReady = false;
     compileWorker = new Worker("./compile-worker.js", { type: "module" });
     compileWorker.onmessage = ({ data }) => {
-      if (data.type === "status") setStatus(data.text);
+      if (data.type === "failed") {
+        compilerFailed(data);
+        return;
+      }
+      compilerReady = true;
+      if (data.id !== runId) return;
+      if (data.type === "compiling") showCompiling();
       if (data.type === "result") showCompiled(data.result);
-      if (data.type === "failed") compilerFailed(data.message);
     };
-    compileWorker.onerror = () => compilerFailed("The compiler could not be started. Try again.");
+    compileWorker.onerror = () =>
+      compilerFailed({ id: runId, message: "The compiler could not be started. Try again." });
   }
-  compileWorker.postMessage(source.value);
+  if (compilerReady) {
+    showCompiling();
+  } else {
+    const text = "Downloading the compiler (about 6 MB, first run only)…";
+    setState("loading");
+    setAllPlaceholders(text);
+    setStatus(text);
+  }
+  compileWorker.postMessage({ id: runId, source: currentRun.source });
+
+  // On narrow screens the results are below the editor, usually out of sight.
+  if (matchMedia("(max-width: 50rem)").matches) results.scrollIntoView();
 }
 
-function compilerFailed(message) {
+function showCompiling() {
+  setState("compiling");
+  setAllPlaceholders("Compiling…");
+  setStatus("Compiling…");
+}
+
+function compilerFailed({ id, message }) {
   // Start again with a fresh worker next time.
-  compileWorker.terminate();
+  compileWorker?.terminate();
   compileWorker = null;
+  if (id !== runId) return;
+  setAllPlaceholders("Not generated, because the compiler did not finish.");
   selectTab(tabs[0]);
+  setPanel("output", "", message);
   finish(message, true);
 }
 
 function showCompiled({ ast, llvm, wat, wasm, errors }) {
-  $("panel-ast").textContent = ast;
-  $("panel-llvm").textContent = llvm;
-  $("panel-wat").textContent = wat;
-  if (errors.length > 0) {
-    showErrors(errors);
-    return;
-  }
-  startRunning(wasm);
+  const missing = "Not generated, because the program has errors. The Output tab lists them.";
+  setPanel("panel-ast", ast, missing);
+  setPanel("panel-llvm", llvm, missing);
+  setPanel("panel-wat", wat, missing);
+  if (errors.length > 0) showErrors(errors);
+  else startRunning(wasm);
 }
 
 function showErrors(errors) {
@@ -178,15 +267,23 @@ function showErrors(errors) {
     }),
   );
   errorList.hidden = false;
+  output.hidden = true;
   errorLines = new Set(errors.map(({ line }) => line));
   renderEditor();
   selectTab(tabs[0]);
   finish(`Not compiled: ${errors.length} ${errors.length === 1 ? "error" : "errors"}.`, true);
 }
 
+function showOutput(text) {
+  if (output.classList.contains("placeholder")) setPanel("output", text);
+  else output.append(text);
+  if ($("panel-output").hidden) tabs[0].classList.add("unseen");
+}
+
 function startRunning(wasm) {
+  setState("running");
+  setPanel("output", "", "Running…");
   setStatus("Running…");
-  setButton("running");
   runWorker = new Worker("./run-worker.js", { type: "module" });
   runWorker.onmessage = ({ data }) => {
     if (data.type === "started") {
@@ -195,24 +292,26 @@ function startRunning(wasm) {
         RUN_TIMEOUT,
       );
     }
-    if (data.type === "output") output.append(data.text);
+    if (data.type === "output") showOutput(data.text);
     if (data.type === "done") {
+      const isUnseen = tabs[0].classList.contains("unseen");
       if (data.error) finish(data.error, true);
-      else finish(output.textContent ? "Finished." : "Finished. The program printed nothing.");
+      else finish(isUnseen ? "Finished. The Output tab shows what it printed." : "Finished.");
     }
   };
   runWorker.onerror = () => finish("The program could not be started. Try again.", true);
-  runWorker.postMessage({ wasm, input: input.value });
+  runWorker.postMessage({ wasm, input: currentRun.input });
 }
 
 runButton.addEventListener("click", () => {
+  if (isBusy()) return;
   if (runWorker) finish("Stopped.");
   else startCompiling();
 });
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
   event.preventDefault();
-  if (!runButton.disabled && !runWorker) startCompiling();
+  if (!isBusy() && !runWorker) startCompiling();
 });
 
 // Links that contain a program: #code=...&input=...
@@ -267,14 +366,17 @@ async function loadExamples() {
     source.value = example.source;
     input.value = example.input;
     source.scrollTo(0, 0);
-    errorLines = new Set();
+    cancelRun();
+    clearResults();
     renderEditor();
+    setStatus(compilerReady ? "" : FIRST_STATUS);
   };
   exampleSelect.addEventListener("change", () => show(examples[exampleSelect.value]));
   exampleSelect.value = 0; // some browsers restore the old choice after a reload
   show(examples[0]);
 }
 
+clearResults();
 renderEditor();
 try {
   await loadExamples();
@@ -282,7 +384,4 @@ try {
   console.error(error);
   setStatus("The examples could not be loaded, but you can write your own program.", true);
 }
-if (!status.textContent) {
-  setStatus("Press Run. The first run downloads the compiler (about 6 MB).");
-}
-runButton.disabled = false;
+setState("idle");

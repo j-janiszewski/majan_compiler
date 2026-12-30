@@ -4,6 +4,7 @@
   --ink: #16262b;
   --muted: #56686e;
   --line: #c8d3d6;
+  --control-line: #74868c; /* at least 3:1 against both grounds */
   --accent: #0b6670;
   --on-accent: #ffffff;
   --error: #a92c1c;
@@ -24,6 +25,7 @@
     --ink: #dfe8ea;
     --muted: #97a9af;
     --line: #33444a;
+    --control-line: #71868d;
     --accent: #6cc3cc;
     --on-accent: #0c1a1d;
     --error: #ff9e8c;
@@ -42,6 +44,8 @@ body {
   margin: 0;
   height: 100vh;
   min-height: 42rem;
+  max-width: 100rem;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -80,7 +84,7 @@ select {
   height: 2.25rem;
   padding: 0 0.5rem;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 4px;
 }
 
@@ -89,7 +93,7 @@ select {
   height: 2.25rem;
   padding: 0 0.75rem;
   background: none;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 4px;
   white-space: nowrap;
   cursor: pointer;
@@ -105,7 +109,7 @@ select {
   font-weight: 600;
   cursor: pointer;
 }
-#run:disabled { opacity: 0.55; cursor: default; }
+#run[aria-disabled="true"] { opacity: 0.55; cursor: default; }
 #run.stop { background: var(--error); }
 
 pre, .editor, #input { font-family: var(--mono); font-size: var(--code-size); line-height: var(--code-line); }
@@ -116,6 +120,8 @@ pre { margin: 0; tab-size: 4; }
   border: 1px solid var(--line);
   border-radius: 4px;
 }
+
+.editor, #input { border-color: var(--control-line); }
 
 /* The textarea has invisible text and lies on top of its highlighted copy, so both
    must use exactly the same font, line height, padding and tab size. */
@@ -166,8 +172,8 @@ pre { margin: 0; tab-size: 4; }
 .token-keyword { color: var(--token-keyword); }
 
 label { color: var(--muted); font-size: 0.875rem; }
-.program > label { margin: 0.75rem 0 0.25rem; }
-#input { width: 100%; padding: 0.5rem 0.75rem; resize: vertical; }
+#input-area label { display: block; margin: 0.75rem 0 0.25rem; }
+#input { display: block; width: 100%; padding: 0.5rem 0.75rem; resize: vertical; }
 
 [role="tab"] {
   height: 3rem;
@@ -180,8 +186,35 @@ label { color: var(--muted); font-size: 0.875rem; }
 }
 [role="tab"][aria-selected="true"] { color: var(--ink); border-color: var(--accent); font-weight: 600; }
 
+/* New output that is hidden behind another tab. */
+[role="tab"].unseen::after {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.375rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
 .panel { flex: 1; height: 0; min-height: 18rem; padding: 0.5rem 0.75rem; overflow: auto; }
 #output { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.placeholder { color: var(--muted); font-family: system-ui, sans-serif; white-space: pre-wrap; }
+.stale .panel { opacity: 0.6; }
+
+.loading .panel { display: grid; place-content: center; justify-items: center; text-align: center; }
+.loading .panel::after {
+  content: "";
+  width: 12rem;
+  height: 4px;
+  margin-top: 0.75rem;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent) 30%, var(--line) 0) 0 / 143% 100%;
+  animation: loading 1.2s ease-in-out infinite alternate;
+}
+@keyframes loading { to { background-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) { .loading .panel::after { animation: none; } }
 
 #errors { margin: 0; padding: 0; list-style: none; }
 #errors button {
@@ -210,7 +243,12 @@ label { color: var(--muted); font-size: 0.875rem; }
   body { height: auto; min-height: 100vh; padding: 1rem; }
   nav { margin-left: 0; }
   main { grid-template: none / minmax(0, 1fr); }
-  .editor, .panel { flex: none; height: 22rem; }
+  .program .toolbar { flex-wrap: wrap; height: auto; padding-bottom: 0.75rem; }
+  select { flex: 1 0 100%; }
+  #share { margin-left: 0; }
+  #run { flex: 1; }
+  .editor { flex: none; height: 16rem; min-height: 0; }
+  .panel { flex: none; height: 22rem; }
   /* iOS zooms into fields with text smaller than 16px. */
   :root { --code-size: 1rem; }
 }

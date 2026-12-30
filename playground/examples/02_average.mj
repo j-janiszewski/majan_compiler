@@ -1,4 +1,4 @@
-# Average of numbers (uses input)
+# Average (uses input)
 int count, i;
 float number, sum;
 
